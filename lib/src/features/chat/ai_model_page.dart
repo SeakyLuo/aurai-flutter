@@ -11,6 +11,7 @@ import 'settings_icon.dart';
 import 'model_choice_sheet.dart';
 import 'model_balance_tile.dart';
 import 'model_settings_sheet.dart';
+import '../../providers/model_reasoning_options.dart';
 import 'model_reasoning_field.dart';
 import '../../scheduling/task_unsaved_dialog.dart';
 
@@ -36,6 +37,7 @@ class _AiModelPageState extends State<AiModelPage> {
   late final _url = TextEditingController(
     text: widget.controller.aiConfig(widget.profile).baseUrl,
   );
+  late bool _fastMode = widget.profile.preferences.fastMode;
   late ModelReasoning _reasoning = widget.profile.preferences.reasoning;
   bool _saving = false,
       _changed = false,
@@ -60,6 +62,7 @@ class _AiModelPageState extends State<AiModelPage> {
       await widget.controller.saveAi(
         widget.profile.copyWith(
           preferences: widget.profile.preferences.copyWith(
+            fastMode: _fastMode,
             reasoning: _reasoning,
           ),
           modelSelection: AiModelSelection(
@@ -162,6 +165,7 @@ class _AiModelPageState extends State<AiModelPage> {
                         return;
                       setState(() {
                         _service = value;
+                        _fastMode = false;
                         _reasoning = ModelReasoning.inherit;
                         _changed = true;
                         _model.clear();
@@ -182,9 +186,14 @@ class _AiModelPageState extends State<AiModelPage> {
               _saving || _loading ? null : _selectModel,
             ),
             ModelReasoningField(
-              service: _service,
-              model: _model.text,
-              baseUrl: _url.text,
+              useSlider: true,
+              fastMode: _selectedConfig.supportsFastMode ? _fastMode : null,
+              onFastModeChanged: (value) => setState(() {
+                _fastMode = value;
+                _changed = true;
+              }),
+              choices: ReasoningOptions.forConfig(_selectedConfig),
+              inheritLabel: '默认',
               value: _reasoning,
               inheritedValue: widget.controller.modelSettings
                   .profile(_service)
@@ -197,26 +206,21 @@ class _AiModelPageState extends State<AiModelPage> {
                     }),
             ),
             const SizedBox(height: 16),
-            _label('账户余额'),
             ModelBalanceTile(
+              onSettingsChanged: () => setState(() {}),
+              controller: widget.controller,
               key: ValueKey((_service, _url.text)),
-              config: ModelConfig(
-                service: _service,
-                details: widget.controller.modelSettings
-                    .profile(_service)
-                    .details,
-                apiKey: widget.controller.modelSettings
-                    .profile(_service)
-                    .apiKey,
-                model: _model.text,
-                baseUrl: _url.text,
-              ),
+              config: _selectedConfig,
             ),
           ],
         ),
       ),
     ),
   );
+  ModelConfig get _selectedConfig => widget.controller.modelSettings
+      .profile(_service)
+      .copyWith(model: _model.text, baseUrl: _url.text);
+
   void _notice(String text, {ToastKind kind = ToastKind.info}) =>
       ScaffoldMessenger.of(
         context,
@@ -263,7 +267,10 @@ class _AiModelPageState extends State<AiModelPage> {
       );
       if (!mounted || value == null) return;
       setState(() {
-        if (_model.text != value) _reasoning = ModelReasoning.inherit;
+        if (_model.text != value) {
+          _fastMode = false;
+          _reasoning = ModelReasoning.inherit;
+        }
         _model.text = value;
         _url.text = profile.baseUrl;
         _changed = true;

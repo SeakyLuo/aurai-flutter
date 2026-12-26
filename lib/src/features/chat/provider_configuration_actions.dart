@@ -4,30 +4,63 @@ extension ProviderConfigurationActions on ChatController {
   Future<void> saveProviderIcon(ModelService service, String? icon) =>
       _serializeModelSettings(() async {
         final old = modelSettings.profile(service);
-        final details = ProviderDetails(
-          name: old.displayName,
-          website: old.website,
-          protocol: old.protocol,
-          models: old.savedModels,
-          autoSyncModels: old.autoSyncModels,
-          requestAdapters: old.details?.requestAdapters ?? const {},
-          modelContextOverrides: old.details?.modelContextOverrides ?? const {},
-          modelPurposes: old.details?.modelPurposes ?? const {},
-          modelPurposeField: old.details?.modelPurposeField ?? '',
-          modelTypeMappings: old.details?.modelTypeMappings ?? const {},
-          modelReasoning: old.details?.modelReasoning ?? const {},
-          speechApi: old.speechApi,
-          speechApiKey: old.details?.speechApiKey ?? '',
-          modelCatalog: old.details?.modelCatalog ?? const [],
-          modelApiNames: old.details?.modelApiNames ?? const {},
-          balance: old.details?.balance,
+        final details = _updatedProviderDetails(
+          old,
           icon: icon,
+          modelReasoning: old.details?.modelReasoning ?? const {},
         );
         await _saveConfig(
           old.copyWith(details: details),
           defaultService: modelSettings.activeService,
         );
       });
+
+  ProviderDetails _updatedProviderDetails(
+    ModelConfig old, {
+    required String? icon,
+    required Map<String, ModelReasoning> modelReasoning,
+  }) => ProviderDetails(
+    name: old.displayName,
+    website: old.website,
+    protocol: old.protocol,
+    models: old.savedModels,
+    autoSyncModels: old.autoSyncModels,
+    requestAdapters: old.details?.requestAdapters ?? const {},
+    modelContextOverrides: old.details?.modelContextOverrides ?? const {},
+    modelPurposes: old.details?.modelPurposes ?? const {},
+    modelPurposeField: old.details?.modelPurposeField ?? '',
+    modelTypeMappings: old.details?.modelTypeMappings ?? const {},
+    modelReasoning: modelReasoning,
+    speechApi: old.speechApi,
+    speechApiKey: old.details?.speechApiKey ?? '',
+    modelCatalog: old.details?.modelCatalog ?? const [],
+    modelApiNames: old.details?.modelApiNames ?? const {},
+    balance: old.details?.balance,
+    icon: icon,
+  );
+
+  Future<void> saveModelReasoning(
+    ModelService service,
+    String model,
+    ModelReasoning value,
+  ) => _serializeModelSettings(() async {
+    final account = modelSettings.profile(service);
+    final overrides = {...?account.details?.modelReasoning};
+    if (value == ModelReasoning.inherit) {
+      overrides.remove(model);
+    } else {
+      overrides[model] = value;
+    }
+    final details = _updatedProviderDetails(
+      account,
+      icon: account.icon,
+      modelReasoning: overrides,
+    );
+    await _saveConfig(
+      account.copyWith(details: details),
+      defaultService: modelSettings.activeService,
+    );
+  });
 
   Future<void> saveProviderBalanceConfig(
     ModelService service,
@@ -121,6 +154,7 @@ extension ProviderConfigurationActions on ChatController {
     });
     modelSettings = next;
     _conversationChanged();
+    if (old.usesAccountToken) await BalanceAuthorization(old).disconnect();
   });
 
   Future<void> addModelProvider({

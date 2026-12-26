@@ -338,9 +338,15 @@ extension ModelConfigActions on ChatController {
                 !account.savedModels.contains(selection.model)))) {
       throw ArgumentError('请选择该供应商的可用模型');
     }
-    if ((purpose == ModelPurpose.speechSynthesis ||
+    if ((purpose == ModelPurpose.realtimeCall ||
+            purpose == ModelPurpose.speechSynthesis ||
             purpose == ModelPurpose.decision) &&
-        (!modelPurposesFor(account, selection.model).contains(purpose) ||
+        (!(purpose == ModelPurpose.realtimeCall
+                ? supportsCall(account, selection.model)
+                : modelPurposesFor(
+                    account,
+                    selection.model,
+                  ).contains(purpose)) ||
             (!account.autoSyncModels &&
                 !account.savedModels.contains(selection.model)))) {
       throw ArgumentError('请选择该供应商对应用途的可用模型');
@@ -448,6 +454,7 @@ extension ModelConfigActions on ChatController {
       );
       return updated;
     });
+    final previous = modelSettings;
     modelSettings = nextSettings;
     final defaultConfig = nextSettings.activeConfig;
     groupStore.defaultSelection = AiModelSelection(
@@ -458,5 +465,13 @@ extension ModelConfigActions on ChatController {
     if (updatedAi != null) _applySavedAi(updatedAi);
     _refreshGroupModelConfigs();
     _conversationChanged();
+    await Future.wait([
+      for (final old in previous.profiles.values)
+        if (old.usesAccountToken &&
+            !BalanceAuthorization(
+              old,
+            ).matches(nextSettings.profile(old.service)))
+          BalanceAuthorization(old).disconnect(),
+    ]);
   }
 }

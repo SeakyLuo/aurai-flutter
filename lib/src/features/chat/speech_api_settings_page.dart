@@ -125,7 +125,7 @@ class _SpeechApiSettingsPageState extends State<SpeechApiSettingsPage> {
   Future<void> _leave() async {
     final action = await showDialog<String>(
       context: context,
-      builder: (_) => const TaskUnsavedDialog(description: '语音接口配置还有未保存的修改。'),
+      builder: (_) => const TaskUnsavedDialog(description: '语音合成配置还有未保存的修改。'),
     );
     if (!mounted || action == null) return;
     if (action == 'save') {
@@ -229,7 +229,7 @@ class _SpeechApiSettingsPageState extends State<SpeechApiSettingsPage> {
       return [
         const ListTile(
           contentPadding: EdgeInsets.symmetric(horizontal: 8),
-          title: Text('语音接口配置'),
+          title: Text('语音合成配置'),
           subtitle: Text('未设置'),
         ),
       ];
@@ -279,7 +279,7 @@ class _SpeechApiSettingsPageState extends State<SpeechApiSettingsPage> {
     child: Scaffold(
       extendBodyBehindAppBar: true,
       appBar: SettingsAppBar(
-        title: '语音接口配置',
+        title: '语音合成配置',
         onBack: () => Navigator.maybePop(context),
         actions: [
           if (!widget.readOnly)

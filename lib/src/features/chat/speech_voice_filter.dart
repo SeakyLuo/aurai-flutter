@@ -5,6 +5,7 @@ import '../../app/global_ui.dart';
 import '../../domain/speech_voice.dart';
 import '../../domain/speech_voice_details.dart';
 import 'choice_sheet.dart';
+import 'glass_surface.dart';
 import 'question_icon.dart';
 import 'settings_appearance.dart';
 import 'settings_icon.dart';
@@ -66,22 +67,27 @@ class SpeechVoiceFilterAction extends StatelessWidget {
   const SpeechVoiceFilterAction({
     super.key,
     required this.filter,
+    this.grouped = false,
     required this.onPressed,
   });
+  final bool grouped;
   final SpeechVoiceFilter filter;
   final VoidCallback? onPressed;
   @override
-  Widget build(BuildContext context) => SettingsGlassAction(
-    label: '筛选音色',
-    icon: Icons.filter_list_rounded,
-    iconWidget: SettingsIcon(
-      type: SettingsIconType.filter,
-      color: filter.active
-          ? GlobalUI.highlightTextColor(context)
-          : Theme.of(context).colorScheme.onSurfaceVariant,
-    ),
-    onPressed: onPressed,
-  );
+  Widget build(BuildContext context) {
+    final action = RoundAction(
+      label: '筛选音色',
+      icon: Icons.filter_list_rounded,
+      iconWidget: SettingsIcon(
+        type: SettingsIconType.filter,
+        color: filter.active
+            ? GlobalUI.highlightTextColor(context)
+            : Theme.of(context).colorScheme.onSurfaceVariant,
+      ),
+      onPressed: onPressed,
+    );
+    return grouped ? action : SettingsGlassActionSurface(child: action);
+  }
 }
 
 Future<SpeechVoiceFilter?> showSpeechVoiceFilter(

@@ -1,3 +1,4 @@
+import 'balance_authorization.dart';
 import 'dart:convert';
 import 'dart:io';
 
@@ -12,32 +13,53 @@ class CurrencyBalance {
   });
   final String currency;
   final String total;
-  final String toppedUp;
-  final String granted;
+  final String? toppedUp;
+  final String? granted;
 
   Map<String, Object?> toJson() => {
     'currency': currency,
     'totalBalance': total,
-    'toppedUpBalance': toppedUp,
-    'grantedBalance': granted,
+    if (toppedUp != null) 'toppedUpBalance': toppedUp,
+    if (granted != null) 'grantedBalance': granted,
   };
 }
 
-class ModelBalance {
+sealed class BalanceResult {
+  const BalanceResult();
+  DateTime get checkedAt;
+  Map<String, Object?> toJson();
+}
+
+class BalanceAuthorizationRequired extends BalanceResult {
+  BalanceAuthorizationRequired(this.provider);
+  final String provider;
+  @override
+  final checkedAt = DateTime.now();
+
+  @override
+  Map<String, Object?> toJson() => {
+    'provider': provider,
+    'authorizationRequired': true,
+  };
+}
+
+class ModelBalance extends BalanceResult {
   const ModelBalance({
     required this.available,
-    required this.service,
+    required this.provider,
     required this.balances,
     required this.checkedAt,
   });
-  final ModelService service;
+  final String provider;
   final bool available;
   final List<CurrencyBalance> balances;
+  @override
   final DateTime checkedAt;
 
+  @override
   Map<String, Object?> toJson() => {
-    'provider': service.label,
-    'source': '${service.label} account balance API',
+    'provider': provider,
+    'source': '${provider} account balance API',
     'availableForApiCalls': available,
     'checkedAt': checkedAt.toUtc().toIso8601String(),
     'balances': balances.map((balance) => balance.toJson()).toList(),
@@ -51,32 +73,53 @@ class ModelBalanceClient {
     return config.balanceConfig != null;
   }
 
-  Future<ModelBalance> load(ModelConfig config) async {
-    if (config.balanceConfig == null) {
+  Future<BalanceResult> load(ModelConfig config) async {
+    if (!supports(config)) {
       throw const ModelProviderException('暂未接入该模型服务的余额查询');
     }
     if (!config.isConfigured) {
       throw ModelProviderException('请先在模型设置中配置 ${config.displayName} 密钥');
     }
+    if (config.usesAccountToken) {
+      final auth = await BalanceAuthorization(config).read();
+      if (auth == null) return BalanceAuthorizationRequired(config.displayName);
+      return query(config, auth);
+    }
+    return query(config, (account: null, token: config.apiKey));
+  }
+
+  Future<ModelBalance> query(ModelConfig config, BalanceCredential auth) async {
     final client = HttpClient()
       ..connectionTimeout = const Duration(seconds: 10);
     _client = client;
     try {
-      return await _load(client, config).timeout(const Duration(seconds: 10));
+      return await _load(
+        client,
+        config,
+        auth,
+      ).timeout(const Duration(seconds: 10));
     } finally {
       client.close(force: true);
       if (identical(_client, client)) _client = null;
     }
   }
 
-  Future<ModelBalance> _load(HttpClient client, ModelConfig config) async {
+  Future<ModelBalance> _load(
+    HttpClient client,
+    ModelConfig config,
+    BalanceCredential auth,
+  ) async {
     final balanceConfig = config.balanceConfig!;
-    final request = await client.getUrl(Uri.parse(balanceConfig.url));
+    final url = balanceConfig.url;
+    final request = await client.getUrl(Uri.parse(url));
     request.followRedirects = false;
     request.headers.set(
       HttpHeaders.authorizationHeader,
-      'Bearer ${config.apiKey}',
+      'Bearer ${auth.token}',
     );
+    if (balanceConfig.accountHeader.isNotEmpty) {
+      request.headers.set(balanceConfig.accountHeader, auth.account!);
+    }
     final response = await request.close();
     final body = await utf8.decoder.bind(response).join();
     if (response.statusCode != 200) {
@@ -96,6 +139,17 @@ class ModelBalanceClient {
         detail: body,
       );
     }
+    if (balanceConfig.accountPath.isNotEmpty &&
+        _valueAt(json, balanceConfig.accountPath).toString() != auth.account) {
+      throw const ModelProviderException('账户信息与授权不匹配');
+    }
+    String amount(Map item, String path) {
+      final value = num.parse(_valueAt(item, path).toString());
+      return balanceConfig.unitsPerCurrency == 1
+          ? value.toString()
+          : (value / balanceConfig.unitsPerCurrency).toString();
+    }
+
     final items = balanceConfig.itemsPath.isEmpty
         ? [json]
         : _valueAt(json, balanceConfig.itemsPath) as List;
@@ -105,16 +159,17 @@ class ModelBalanceClient {
           currency: balanceConfig.currencyPath.isEmpty
               ? balanceConfig.currency
               : (_valueAt(item as Map, balanceConfig.currencyPath) as String),
-          total: (_valueAt(item as Map, balanceConfig.totalPath) as Object)
-              .toString(),
-          toppedUp: (_valueAt(item, balanceConfig.toppedUpPath) as Object)
-              .toString(),
-          granted: (_valueAt(item, balanceConfig.grantedPath) as Object)
-              .toString(),
+          total: amount(item as Map, balanceConfig.totalPath),
+          toppedUp: balanceConfig.toppedUpPath.isEmpty
+              ? null
+              : amount(item, balanceConfig.toppedUpPath),
+          granted: balanceConfig.grantedPath.isEmpty
+              ? null
+              : amount(item, balanceConfig.grantedPath),
         ),
     ];
     return ModelBalance(
-      service: config.service,
+      provider: config.displayName,
       available: balanceConfig.availablePath.isEmpty
           ? balances.any((balance) => num.parse(balance.total) > 0)
           : _valueAt(json, balanceConfig.availablePath) as bool,

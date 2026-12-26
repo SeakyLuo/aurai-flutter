@@ -120,7 +120,11 @@ Map<String, Object?> chatCompletionsBody(
           'schema': format['schema'],
         },
       },
-    for (final key in ['reasoning', 'thinking', 'enable_thinking'])
+    if (openRouter && body.containsKey('reasoning'))
+      'reasoning': body['reasoning'],
+    if (body['reasoning'] case {'effort': final effort} when !openRouter)
+      'reasoning_effort': effort,
+    for (final key in ['thinking', 'enable_thinking', 'service_tier'])
       if (body.containsKey(key)) key: body[key],
     if (body['max_output_tokens'] != null)
       'max_tokens': body['max_output_tokens'],
@@ -163,11 +167,24 @@ Future<Map<String, Object?>> readChatCompletionsStream(
   void Function()? onProcessingStarted,
   void Function(int)? onMessageStarted,
   void Function(int)? onMessageCompleted,
+  void Function(Map item)? onFunctionReady,
 }) async {
   final text = StringBuffer(), reasoning = StringBuffer();
   final calls = <int, Map<String, Object?>>{};
-  final reasoningDetails = <Map<String, Object?>>[];
   String? id, finish;
+  void reportReady() {
+    if (onFunctionReady == null || finish != 'tool_calls' || calls.length != 1)
+      return;
+    final call = calls.values.single;
+    onFunctionReady({
+      'type': 'function_call',
+      'call_id': call['id'],
+      'name': call['name'],
+      'arguments': call['arguments'],
+    });
+  }
+
+  final reasoningDetails = <Map<String, Object?>>[];
   Map? usage;
   var started = false, processing = false;
   final data = <String>[];
@@ -203,7 +220,10 @@ Future<Map<String, Object?>> readChatCompletionsStream(
       final delta = choice['delta'] as Map?;
       // Some compatible providers send a finish-only chunk with a null delta.
       if (delta == null) {
-        if (choice['finish_reason'] != null) continue;
+        if (choice['finish_reason'] != null) {
+          reportReady();
+          continue;
+        }
         // DMX also emits content-filter annotations separately from text.
         if (choice.containsKey('content_filter_results') ||
             choice.containsKey('content_filter_offsets')) {
@@ -252,6 +272,7 @@ Future<Map<String, Object?>> readChatCompletionsStream(
           }
         }
       }
+      if (choice['finish_reason'] != null) reportReady();
     }
   }
 

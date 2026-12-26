@@ -11,11 +11,22 @@ Future<void> showApprovalRequest(
   BuildContext context,
   ApprovalCenterStore store,
   Map<String, Object?> row,
-) => showDialog<void>(
-  context: context,
-  barrierColor: Colors.black.withValues(alpha: .24),
-  builder: (_) => _ApprovalDialog(store: store, row: row),
-);
+) async {
+  final navigator = Navigator.of(context, rootNavigator: true);
+  final route = DialogRoute<void>(
+    context: context,
+    barrierColor: Colors.black.withValues(alpha: .24),
+    builder: (_) => _ApprovalDialog(store: store, row: row),
+  );
+  final result = navigator.push<void>(route);
+  // The call is a standalone root overlay entry above Navigator routes.
+  // Keep the entire approval route, including its barrier, above that entry.
+  navigator.overlay!.rearrange(
+    route.overlayEntries,
+    below: route.overlayEntries.first,
+  );
+  await result;
+}
 
 class _ApprovalDialog extends StatefulWidget {
   const _ApprovalDialog({required this.store, required this.row});
@@ -72,7 +83,9 @@ class _ApprovalDialogState extends State<_ApprovalDialog> {
               children: [
                 Expanded(
                   child: Text(
-                    '${_row['title']}',
+                    _row['kind'] == 'screenAccess'
+                        ? ApprovalCenterStore.screenAccessCopy['title']!
+                        : '${_row['title']}',
                     style: const TextStyle(
                       fontSize: 17,
                       fontWeight: FontWeight.w600,
@@ -99,7 +112,9 @@ class _ApprovalDialogState extends State<_ApprovalDialog> {
                     ),
                     const SizedBox(height: 12),
                     Text(
-                      '${_row['description']}',
+                      _row['kind'] == 'screenAccess'
+                          ? ApprovalCenterStore.screenAccessCopy['description']!
+                          : '${_row['description']}',
                       style: const TextStyle(fontSize: 15, height: 1.6),
                     ),
                     if (_row['deadline'] != null && pending) ...[
@@ -118,9 +133,17 @@ class _ApprovalDialogState extends State<_ApprovalDialog> {
             const SizedBox(height: 20),
             if (pending) ...[
               DialogActionButton(
-                text: _row['kind'] == 'miniapp' ? '批准加入' : '允许一次',
+                text: _row['kind'] == 'screenAccess'
+                    ? '始终允许'
+                    : _row['kind'] == 'miniapp'
+                    ? '批准加入'
+                    : '允许一次',
                 loading: _busy,
-                onPressed: _busy ? null : () => _decide('once'),
+                onPressed: _busy
+                    ? null
+                    : () => _decide(
+                        _row['kind'] == 'screenAccess' ? 'always' : 'once',
+                      ),
               ),
               if (_row['allow_scopes'] == 1)
                 for (final scope in [
@@ -213,13 +236,15 @@ class _ApprovalPromptHostState extends State<ApprovalPromptHost>
     final context = AppToasts.navigatorKey.currentState?.overlay?.context;
     if (context == null) return;
     _showing = true;
+    final id = _queue.removeAt(0);
     try {
       await runUiAction(context, () async {
-        final row = await widget.store.read(_queue.removeAt(0));
+        final row = await widget.store.read(id);
         if (context.mounted && row['status'] == 'pending')
           await showApprovalRequest(context, widget.store, row);
       });
     } finally {
+      _shown.remove(id);
       _showing = false;
       if (mounted && _queue.isNotEmpty) _schedule();
     }

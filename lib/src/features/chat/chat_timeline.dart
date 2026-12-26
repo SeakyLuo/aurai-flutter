@@ -528,6 +528,14 @@ List<ChatTimelineEntry> buildChatTimeline(
               excludedActivityMessageId: conversation.searchMessageId,
               key: ValueKey(message.id),
               message: message,
+              onSummarizeCall:
+                  message.messageMetadata?.participation['voiceCall'] == null
+                  ? null
+                  : () => controller.summarizeCallMessage(
+                      conversation,
+                      message,
+                      controller.config,
+                    ),
               replyPart: replyParts[message.id],
               trailingActivities:
                   !isGroup &&

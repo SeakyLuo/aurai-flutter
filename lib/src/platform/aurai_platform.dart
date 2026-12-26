@@ -163,6 +163,9 @@ class AuraiPlatform {
   Future<void> cancelAppShell(String id) =>
       _channel.invokeMethod<void>('cancelAppShell', {'id': id});
 
+  Future<void> openOverlaySettings() =>
+      _channel.invokeMethod<void>('openOverlaySettings');
+
   Future<void> openAccessibilitySettings() =>
       _channel.invokeMethod<void>('openAccessibilitySettings');
 

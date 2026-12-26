@@ -15,14 +15,16 @@ extension ReplyContext on ChatController {
         : '${reply.systemPrompt ?? agentSystemPrompt}\n\n$muteContext';
   }
 
-  Future<ExecutionReplyContext> _directReplyContext(Conversation conversation) async {
+  Future<ExecutionReplyContext> _directReplyContext(
+    Conversation conversation,
+  ) async {
     var profile = await groupStore.loadAi(conversation.defaultSenderId);
     if (!conversation.usesPersonalization) {
       profile = profile.copyWith(
         description: '',
         instructions: '',
         preferences: AiPreferences(
-          screenAccess: profile.preferences.screenAccess,
+          fastMode: profile.preferences.fastMode,
           reasoning: profile.preferences.reasoning,
         ),
       );
@@ -33,7 +35,10 @@ extension ReplyContext on ChatController {
   ExecutionReplyContext _groupReplyContext(AiProfile profile) =>
       _profileReplyContext(profile, group: true);
 
-  ExecutionReplyContext _profileReplyContext(AiProfile profile, {required bool group}) {
+  ExecutionReplyContext _profileReplyContext(
+    AiProfile profile, {
+    required bool group,
+  }) {
     final sender = profile.sender;
     return (
       senderId: sender.id,

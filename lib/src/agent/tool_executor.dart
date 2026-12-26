@@ -121,7 +121,12 @@ class ToolExecutor {
     final needsConfirmation = tool is ToolConfirmationPolicyAgentTool
         ? (tool as ToolConfirmationPolicyAgentTool).requiresConfirmation(call)
         : safety == ToolSafety.sensitive || safety == ToolSafety.destructive;
-    if (needsConfirmation) {
+    if (needsConfirmation ||
+        const {
+          'observeDevice',
+          'waitForUi',
+          'captureScreen',
+        }.contains(call.name)) {
       {
         final seconds = call.confirmationTimeoutSeconds;
         if (seconds != null && seconds <= 0) {

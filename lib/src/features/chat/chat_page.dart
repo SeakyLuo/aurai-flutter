@@ -1,3 +1,5 @@
+import 'camera_call_page.dart';
+import 'call_history.dart' show ActiveCallBubble;
 import 'app_bottom_sheet.dart';
 import 'profile_navigation.dart';
 import 'pinned_message_split.dart';
@@ -49,7 +51,6 @@ import 'message_editor.dart';
 import 'user_question_card.dart';
 import 'user_question_scope.dart';
 import 'search_aurora_background.dart';
-import 'accessibility_request_sheet.dart';
 import 'chat_controller.dart';
 import 'chat_widgets.dart';
 import 'quote_focus_view.dart';
@@ -82,6 +83,7 @@ class ChatPage extends StatefulWidget {
     this.stacked = false,
     this.originTaskId,
     this.initialMessageId,
+    this.callSenderId,
     this.initialText,
   });
 
@@ -90,6 +92,7 @@ class ChatPage extends StatefulWidget {
   final bool stacked;
   final String? originTaskId;
   final String? initialMessageId;
+  final String? callSenderId;
   final String? initialText;
   @override
   State<ChatPage> createState() => _ChatPageState();
@@ -127,7 +130,6 @@ class _ChatPageState extends State<ChatPage>
   late String _conversationId;
   Timer? _draftTimer;
   bool _preparingGoal = false;
-  bool _accessibilitySheetShowing = false;
   bool _markReadScheduled = false;
   bool _locatingInitialMessage = true;
   final _unreadTarget = ValueNotifier<_UnreadTarget?>(null);
@@ -176,6 +178,13 @@ class _ChatPageState extends State<ChatPage>
       if (!mounted) return;
       unawaited(_locateInitialMessage());
       _loadImages();
+      if (widget.callSenderId case final senderId?) {
+        if (ModalRoute.of(context)!.isCurrent &&
+            widget.controller.activeAi?.sender.id == senderId) {
+          unawaited(CameraCallPage.open(context, widget.controller));
+        }
+        return;
+      }
       _focusNewConversation();
       if (widget.initialText case final text?) {
         _textController.text = text;
@@ -274,7 +283,6 @@ class _ChatPageState extends State<ChatPage>
       unawaited(_saveDraft());
     }
     if (state == AppLifecycleState.resumed) {
-      widget.controller.checkAccessibilityReturn();
       _scheduleMarkRead();
     }
   }
@@ -348,6 +356,21 @@ class _ChatPageState extends State<ChatPage>
       highlightedMessageId: _highlightedMessageId,
       allowEditing: _editing == null,
     );
+    final call = controller.activeCall;
+    if (call != null &&
+        call.conversationId == active.id &&
+        _editing == null &&
+        active.searchMessages == null) {
+      timeline.add(
+        ChatTimelineEntry(
+          call.messageId,
+          (ctx) => ActiveCallBubble(
+            elapsed: call.elapsed,
+            onTap: () => call.openTranscript(ctx),
+          ),
+        ),
+      );
+    }
     final showProgress =
         (controller.isBusy && controller.runState != ChatRunState.idle) ||
         controller.pendingGoal != null ||
@@ -522,21 +545,6 @@ class _ChatPageState extends State<ChatPage>
     }
     setState(() {});
     _scheduleMarkRead();
-    if (!widget.fromTask &&
-        widget.controller.accessibilityRequestPending &&
-        !_accessibilitySheetShowing) {
-      _accessibilitySheetShowing = true;
-      _focusNode.unfocus();
-      WidgetsBinding.instance.addPostFrameCallback((_) async {
-        try {
-          if (mounted && widget.controller.accessibilityRequestPending) {
-            await showAccessibilityRequestSheet(context, widget.controller);
-          }
-        } finally {
-          _accessibilitySheetShowing = false;
-        }
-      });
-    }
   }
 
   void _onTextChanged() {

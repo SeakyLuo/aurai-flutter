@@ -47,6 +47,8 @@ flutter {
 }
 
 dependencies {
+    implementation(project(":flutter_webrtc"))
+    implementation("io.github.webrtc-sdk:android:150.7871.10")
     implementation("androidx.exifinterface:exifinterface:1.4.2")
     implementation("com.tom-roush:pdfbox-android:2.0.27.0")
     implementation("dev.rikka.shizuku:api:13.1.5")

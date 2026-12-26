@@ -270,6 +270,10 @@ class AiContactTool
             instructions: instructions,
             modelSelection: selection,
             preferences: (old?.preferences ?? const AiPreferences()).copyWith(
+              fastMode:
+                  old?.modelSelection?.provider == selection.provider &&
+                  old?.modelSelection?.model == selection.model &&
+                  old!.preferences.fastMode,
               reasoning: a['reasoning'] == null
                   ? old?.preferences.reasoning ?? ModelReasoning.inherit
                   : ModelReasoning.values.byName(a['reasoning'] as String),

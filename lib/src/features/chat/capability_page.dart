@@ -1,8 +1,11 @@
+import 'dart:io' show Platform;
+import 'screen_access_tile.dart';
 import '../../app/glass_notice.dart';
 import '../../domain/error_message.dart';
 import 'package:flutter/material.dart';
 
 import '../../domain/capability.dart';
+import '../../platform/aurai_platform.dart';
 import 'chat_controller.dart';
 import 'settings_appearance.dart';
 import 'capability_icon.dart';
@@ -23,7 +26,9 @@ class CapabilityPage extends StatefulWidget {
 
   // Shizuku 和本地 VPN 由 DeviceExtensionTiles 单独显示。
   static int itemCount(ChatController controller) =>
-      standardCapabilities(controller).length + 2;
+      standardCapabilities(controller).length +
+      2 +
+      (Platform.isAndroid ? 1 : 0);
 
   static Future<void> show(
     BuildContext context,
@@ -108,6 +113,16 @@ class _CapabilityPageState extends State<CapabilityPage>
                   widget.controller,
                 ))
                   _capabilityTile(capability),
+                if (Platform.isAndroid)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: Material(
+                      color: settingsFieldColor(context),
+                      borderRadius: BorderRadius.circular(26),
+                      clipBehavior: Clip.antiAlias,
+                      child: ScreenAccessTile(controller: widget.controller),
+                    ),
+                  ),
                 const DeviceExtensionTiles(),
               ],
             ),
@@ -130,6 +145,9 @@ class _CapabilityPageState extends State<CapabilityPage>
   }
 
   Future<void> Function()? _permissionAction(Capability capability) {
+    if (capability.id == 'android.call.overlay') {
+      return AuraiPlatform.instance.openOverlaySettings;
+    }
     if (capability.id == 'android.documents')
       return () async {
         await Navigator.of(context).push<void>(
@@ -201,7 +219,9 @@ class _CapabilityPageState extends State<CapabilityPage>
               borderRadius: BorderRadius.circular(20),
             ),
             child: Text(
-              capability.id == 'android.documents'
+              capability.id == 'android.call.overlay' && capability.isAvailable
+                  ? '已开启'
+                  : capability.id == 'android.documents'
                   ? '管理'
                   : action == null
                   ? _label(capability.availability)

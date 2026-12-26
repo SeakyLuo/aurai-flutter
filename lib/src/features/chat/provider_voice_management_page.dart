@@ -467,7 +467,7 @@ class _ProviderVoiceManagementPageState
                                       title: allVoices.isNotEmpty
                                           ? '没有匹配的音色'
                                           : api == null
-                                          ? '请先配置语音接口'
+                                          ? '请先配置语音合成接口'
                                           : '还没有添加的音色',
                                       actionText:
                                           !_readOnly &&

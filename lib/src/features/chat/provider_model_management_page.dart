@@ -355,7 +355,9 @@ class _ProviderModelManagementPageState
 
   String _modelIcon(ModelConfig config, String model) {
     final purposes = modelPurposesFor(config, model);
-    if (purposes.contains(ModelPurpose.speechSynthesis)) return 'speech';
+    if (purposes.contains(ModelPurpose.realtimeCall) ||
+        purposes.contains(ModelPurpose.speechSynthesis))
+      return 'speech';
     if (purposes.contains(ModelPurpose.musicGeneration)) return 'music';
     if (purposes.contains(ModelPurpose.videoGeneration)) return 'video';
     if (purposes.contains(ModelPurpose.imageGeneration)) return 'photo';

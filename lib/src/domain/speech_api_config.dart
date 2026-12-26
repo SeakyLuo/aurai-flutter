@@ -72,7 +72,7 @@ class SpeechApiConfig {
         endpoint.hasScheme ||
         path.startsWith('/') ||
         endpoint.hasFragment) {
-      throw ArgumentError('语音接口路径需为相对于服务地址的路径');
+      throw ArgumentError('语音合成接口路径需为相对于服务地址的路径');
     }
     if (authHeader.isEmpty ||
         textPath.isEmpty ||
@@ -82,7 +82,7 @@ class SpeechApiConfig {
         maxCharacters < 1 ||
         maxCharacters > 10000 ||
         !RegExp(r'^[a-z0-9]+$').hasMatch(fileExtension)) {
-      throw ArgumentError('请完整配置语音接口、模型和音色');
+      throw ArgumentError('请完整配置语音合成接口、模型和音色');
     }
     for (final list in [voices, voiceCatalog]) {
       if (list.any((entry) => entry.id.isEmpty || entry.name.isEmpty) ||

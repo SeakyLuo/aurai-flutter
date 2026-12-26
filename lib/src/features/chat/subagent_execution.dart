@@ -97,7 +97,6 @@ extension SubagentExecution on ChatController {
         runId: runId,
         conversationId: conversation.id,
         senderId: reply.senderId,
-        screenAccess: reply.profile.preferences.screenAccess,
         taskTitle: title,
         cancellation: executor.cancellation,
       ),

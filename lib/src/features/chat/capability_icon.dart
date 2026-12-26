@@ -53,6 +53,7 @@ class _CapabilityPainter extends CustomPainter {
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
     switch (id) {
+      case 'android.call.overlay':
       case 'screenAccess':
         canvas.drawPath(
           Path()

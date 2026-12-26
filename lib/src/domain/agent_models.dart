@@ -106,38 +106,41 @@ class AgentMessage {
     quickReplies: value,
   );
 
-  AgentMessage withText(String value) => AgentMessage(
-    id: id,
-    role: role,
-    senderId: senderId,
-    sender: sender,
-    text: value,
-    createdAt: createdAt,
-    images: images,
-    files: files,
-    taskSummary: taskSummary,
-    runId: runId,
-    modelTurnId: modelTurnId,
-    responseInput: responseInput,
-    isSystem: isSystem,
-    isFailure: isFailure,
-    isGroupMessage: isGroupMessage,
-    markdown: markdown,
-    isReasoning: isReasoning,
-    isRichReply: isRichReply,
-    quote: quote,
-    interactive: interactive != null && interactive!.title == text
-        ? InteractiveMessage.fromJson({
-            ...interactive!.toJson(includeParticipants: true),
-            'content': interactive!.widgetTree.withTitle(value),
-          })
-        : messageMetadata,
-    htmlGame: htmlGame,
-    miniappShare: miniappShare,
-    quickReplyToId: quickReplyToId,
-    quickReplyKey: quickReplyKey,
-    quickReplies: quickReplies,
-  );
+  AgentMessage withText(String value, {InteractiveMessage? metadata}) =>
+      AgentMessage(
+        id: id,
+        role: role,
+        senderId: senderId,
+        sender: sender,
+        text: value,
+        createdAt: createdAt,
+        images: images,
+        files: files,
+        taskSummary: taskSummary,
+        runId: runId,
+        modelTurnId: modelTurnId,
+        responseInput: responseInput,
+        isSystem: isSystem,
+        isFailure: isFailure,
+        isGroupMessage: isGroupMessage,
+        markdown: markdown,
+        isReasoning: isReasoning,
+        isRichReply: isRichReply,
+        quote: quote,
+        interactive:
+            metadata ??
+            (interactive != null && interactive!.title == text
+                ? InteractiveMessage.fromJson({
+                    ...interactive!.toJson(includeParticipants: true),
+                    'content': interactive!.widgetTree.withTitle(value),
+                  })
+                : messageMetadata),
+        htmlGame: htmlGame,
+        miniappShare: miniappShare,
+        quickReplyToId: quickReplyToId,
+        quickReplyKey: quickReplyKey,
+        quickReplies: quickReplies,
+      );
 
   final HtmlGameCard? htmlGame;
   final MiniappShare? miniappShare;

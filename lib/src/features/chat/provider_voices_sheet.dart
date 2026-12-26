@@ -166,9 +166,15 @@ class _ProviderVoicesSheetState extends State<ProviderVoicesSheet> {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final query = _available.length >= 20
-        ? _search.text.trim().toLowerCase()
-        : '';
+    final showSearch = _available.length >= 20;
+    final filterAction = SpeechVoiceFilter.available(_available)
+        ? SpeechVoiceFilterAction(
+            filter: _voiceFilter,
+            grouped: !showSearch,
+            onPressed: _loading || _failed ? null : _chooseFilter,
+          )
+        : null;
+    final query = showSearch ? _search.text.trim().toLowerCase() : '';
     final shown = _available
         .where(
           (v) =>
@@ -193,7 +199,11 @@ class _ProviderVoicesSheetState extends State<ProviderVoicesSheet> {
                     children: [
                       Positioned.fill(
                         child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 108),
+                          padding: EdgeInsets.symmetric(
+                            horizontal: !showSearch && filterAction != null
+                                ? 124
+                                : 108,
+                          ),
                           child: Center(
                             child: Text(
                               '音色',
@@ -220,6 +230,16 @@ class _ProviderVoicesSheetState extends State<ProviderVoicesSheet> {
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
+                                if (!showSearch && filterAction != null) ...[
+                                  filterAction,
+                                  SizedBox(
+                                    height: 18,
+                                    child: VerticalDivider(
+                                      width: 1,
+                                      color: colors.outlineVariant,
+                                    ),
+                                  ),
+                                ],
                                 RoundAction(
                                   label: '保存',
                                   icon: Icons.check_rounded,
@@ -265,20 +285,13 @@ class _ProviderVoicesSheetState extends State<ProviderVoicesSheet> {
                   onRetry: _load,
                   child: FloatingSearchLayout(
                     controller: _search,
-                    trailingAction: SpeechVoiceFilter.available(_available)
-                        ? SpeechVoiceFilterAction(
-                            filter: _voiceFilter,
-                            onPressed: _loading || _failed
-                                ? null
-                                : _chooseFilter,
-                          )
-                        : null,
+                    trailingAction: showSearch ? filterAction : null,
                     onChanged: (_) {
                       _preview.stop();
                       setState(() {});
                     },
                     hintText: '搜索音色',
-                    enabled: _available.length >= 20,
+                    enabled: showSearch,
                     bottom: _useAll ? 16 : 64,
                     child: _loading && _catalog.isEmpty
                         ? const Padding(
@@ -305,7 +318,7 @@ class _ProviderVoicesSheetState extends State<ProviderVoicesSheet> {
                                 SliverPadding(
                                   padding: EdgeInsets.only(
                                     top: 68,
-                                    bottom: _available.length >= 20
+                                    bottom: showSearch
                                         ? (_useAll
                                               ? FloatingSearchLayout.clearance
                                               : 144)

@@ -9,6 +9,7 @@ import '../../providers/model_context_limits.dart';
 import '../../providers/model_purpose_catalog.dart';
 import 'chat_controller.dart';
 import 'model_context_page.dart';
+import '../../providers/model_reasoning_options.dart';
 import 'model_reasoning_field.dart';
 import 'request_adapter_page.dart';
 import 'settings_appearance.dart';
@@ -71,6 +72,11 @@ class _ModelDetailPageState extends State<ModelDetailPage> {
       _reasoning != _initialReasoning ||
       _apiName.text.trim() != _initialApiName ||
       _displayName.text.trim() != _initialDisplayName;
+
+  ReasoningOptions get _choices => ReasoningOptions.forConfig(
+    _config.copyWith(model: widget.model),
+    apiName: _apiName.text.trim(),
+  );
 
   ModelConfig get _config =>
       (widget.draft?.config ??
@@ -357,6 +363,8 @@ class _ModelDetailPageState extends State<ModelDetailPage> {
     ModelPurpose.videoGeneration => '视频',
     ModelPurpose.musicGeneration => '音乐',
     ModelPurpose.speechSynthesis => '语音合成',
+    ModelPurpose.audioInput => '原生音频输入',
+    ModelPurpose.realtimeCall => '实时通话',
   };
 
   @override
@@ -410,15 +418,18 @@ class _ModelDetailPageState extends State<ModelDetailPage> {
                     ),
                   ),
                   if (_purposes.contains(ModelPurpose.text)) ...[
-                    ListTile(
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 8),
-                      title: const Text('思考强度'),
-                      subtitle: Text(
-                        _reasoning == ModelReasoning.inherit
-                            ? '继承默认设置 · ${_config.reasoning.label}'
-                            : _reasoning.label,
+                    if (_choices.values.isNotEmpty)
+                      ListTile(
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                        ),
+                        title: Text(_choices.title),
+                        subtitle: Text(
+                          _reasoning == ModelReasoning.inherit
+                              ? '继承默认设置 · ${_choices.effective(_config.reasoning).label}'
+                              : _choices.effective(_reasoning).label,
+                        ),
                       ),
-                    ),
                     ListTile(
                       contentPadding: const EdgeInsets.symmetric(horizontal: 8),
                       shape: const RoundedRectangleBorder(
@@ -520,9 +531,7 @@ class _ModelDetailPageState extends State<ModelDetailPage> {
                   ),
                   if (_purposes.contains(ModelPurpose.text)) ...[
                     ModelReasoningField(
-                      service: widget.service,
-                      model: widget.model,
-                      baseUrl: _config.baseUrl,
+                      choices: _choices,
                       value: _reasoning,
                       inheritedValue: _config.reasoning,
                       onChanged: _saving
@@ -605,6 +614,7 @@ class _ModelDetailPageState extends State<ModelDetailPage> {
     int maxLength,
   ) => TextField(
     controller: controller,
+    onChanged: (_) => setState(() {}),
     enabled: !_saving,
     maxLength: maxLength,
     autocorrect: false,

@@ -14,6 +14,28 @@ extension ChatMessageSubmission on _ChatPageState {
       return;
     }
     _draftTimer?.cancel();
+    if (goal.isNotEmpty &&
+        !quoting &&
+        visibility == null &&
+        widget.controller.draftImages.isEmpty &&
+        widget.controller.draftFiles.isEmpty) {
+      try {
+        if (await CameraCallPage.sendText(
+          widget.controller.activeConversation,
+          goal,
+        )) {
+          if (mounted &&
+              conversationId == widget.controller.activeConversation.id) {
+            if (_textController.text.trim() == goal) _textController.clear();
+            _scrollToBottom();
+          }
+          return;
+        }
+      } on Object catch (e) {
+        if (mounted) _showRunNotice(e);
+        return;
+      }
+    }
     if (widget.controller.shouldQueueTaskMessage) {
       try {
         await widget.controller.submitGoal(goal);
@@ -22,8 +44,7 @@ extension ChatMessageSubmission on _ChatPageState {
       }
       return;
     }
-    if (widget.controller.activeConversation.isTask)
-      _focusNode.unfocus();
+    if (widget.controller.activeConversation.isTask) _focusNode.unfocus();
     if (!quoting && widget.controller.hasSearchWindow) _scrollToBottom();
     _beforeSentMessageId = widget.controller.messages.lastOrNull?.id;
     _positionSentMessage =

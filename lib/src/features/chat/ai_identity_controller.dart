@@ -123,7 +123,6 @@ extension AiIdentityController on ChatController {
             systemPrompt: modelSettings.systemPrompt ?? agentSystemPrompt,
             customInstructions: modelSettings.customInstructions,
             responses: modelSettings.responsePreferences,
-            screenAccess: await _platform.getScreenAccess(),
           ),
         ),
       );
@@ -146,6 +145,7 @@ extension AiIdentityController on ChatController {
       model: selection.model,
       baseUrl: modelSettings.profile(selection.provider).baseUrl,
       apiKey: modelSettings.profile(selection.provider).apiKey,
+      fastMode: ai.preferences.fastMode,
       reasoning: ai.preferences.reasoning == ModelReasoning.inherit
           ? modelSettings
                 .profile(selection.provider)

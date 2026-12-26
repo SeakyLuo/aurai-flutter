@@ -9,19 +9,19 @@ class AiPreferences {
     this.systemPrompt = agentSystemPrompt,
     this.customInstructions = '',
     this.responses = const ResponsePreferences(),
-    this.screenAccess = false,
+    this.fastMode = false,
     this.reasoning = ModelReasoning.inherit,
     this.speech,
     this.gender = ProfileGender.unknown,
   });
   final String systemPrompt, customInstructions;
   final ResponsePreferences responses;
-  final bool screenAccess;
+  final bool fastMode;
   final ModelReasoning reasoning;
   final AiSpeechSelection? speech;
   final ProfileGender gender;
   AiPreferences copyWith({
-    bool? screenAccess,
+    bool? fastMode,
     ModelReasoning? reasoning,
     AiSpeechSelection? speech,
     ProfileGender? gender,
@@ -29,7 +29,7 @@ class AiPreferences {
     systemPrompt: systemPrompt,
     customInstructions: customInstructions,
     responses: responses,
-    screenAccess: screenAccess ?? this.screenAccess,
+    fastMode: fastMode ?? this.fastMode,
     reasoning: reasoning ?? this.reasoning,
     speech: speech ?? this.speech,
     gender: gender ?? this.gender,
@@ -38,7 +38,7 @@ class AiPreferences {
     'systemPrompt': systemPrompt,
     'customInstructions': customInstructions,
     'responses': responses.toJson(),
-    'screenAccess': screenAccess,
+    'fastMode': fastMode,
     'reasoning': reasoning.name,
     'gender': gender.name,
     if (speech != null) 'speech': speech!.toJson(),
@@ -55,7 +55,7 @@ class AiPreferences {
     responses: ResponsePreferences.fromJson(
       Map<String, dynamic>.from(json['responses'] as Map),
     ),
-    screenAccess: json['screenAccess'] as bool? ?? false,
+    fastMode: json['fastMode'] == true,
     reasoning: ModelReasoning.values.byName(
       json['reasoning'] as String? ?? 'inherit',
     ),

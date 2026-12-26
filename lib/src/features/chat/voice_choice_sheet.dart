@@ -156,12 +156,17 @@ class _VoiceChoiceSheetState extends State<_VoiceChoiceSheet> {
       ..._voices.where((voice) => voice.id == widget.selected),
       ..._voices.where((voice) => voice.id != widget.selected),
     ];
+    final showSearch = !_loading && voices.length >= 20;
+    final filterAction = SpeechVoiceFilter.available(voices)
+        ? SpeechVoiceFilterAction(
+            filter: _voiceFilter,
+            onPressed: _loading ? null : _chooseFilter,
+          )
+        : null;
     final filtered = voices
         .where(
-          (voice) => _voiceFilter.matches(
-            voice,
-            voices.length < 20 ? '' : _search.text,
-          ),
+          (voice) =>
+              _voiceFilter.matches(voice, showSearch ? _search.text : ''),
         )
         .toList();
     final header = Padding(
@@ -185,6 +190,7 @@ class _VoiceChoiceSheetState extends State<_VoiceChoiceSheet> {
                 ),
                 onPressed: () => Navigator.pop(context),
               ),
+              if (!showSearch && filterAction != null) filterAction,
             ],
           ),
         ],
@@ -207,14 +213,9 @@ class _VoiceChoiceSheetState extends State<_VoiceChoiceSheet> {
                       loadMore: _nextPage,
                       child: FloatingSearchLayout(
                         controller: _search,
-                        trailingAction: SpeechVoiceFilter.available(voices)
-                            ? SpeechVoiceFilterAction(
-                                filter: _voiceFilter,
-                                onPressed: _loading ? null : _chooseFilter,
-                              )
-                            : null,
+                        trailingAction: showSearch ? filterAction : null,
                         hintText: '搜索音色',
-                        enabled: !_loading && voices.length >= 20,
+                        enabled: showSearch,
                         onChanged: (_) => setState(() => _previewVoice = null),
                         child: _loading
                             ? const Padding(
@@ -242,7 +243,9 @@ class _VoiceChoiceSheetState extends State<_VoiceChoiceSheet> {
                                         const AlwaysScrollableScrollPhysics(),
                                     padding: EdgeInsets.only(
                                       top: 68,
-                                      bottom: FloatingSearchLayout.clearance,
+                                      bottom: showSearch
+                                          ? FloatingSearchLayout.clearance
+                                          : 16,
                                     ),
                                     separatorBuilder: (_, index) =>
                                         filtered[index].id == widget.selected ||

@@ -50,7 +50,7 @@ extension _ProviderOverview on _ModelProviderDetailState {
         ),
         ListTile(
           contentPadding: const EdgeInsets.symmetric(horizontal: 8),
-          title: const Text('语音接口配置'),
+          title: const Text('语音合成配置'),
           shape: _providerTileShape,
           subtitle: _overviewValue(
             _saved.speechApi == null ? '未设置' : '已设置',
@@ -80,6 +80,11 @@ extension _ProviderOverview on _ModelProviderDetailState {
         ),
         if (_saved.isConfigured) ...[
           ModelBalanceTile(
+            onSettingsChanged: () {
+              _modelDraft = ProviderSettingsDraft(_saved);
+              _changed();
+            },
+            controller: widget.controller,
             key: ValueKey(_service),
             config: _saved,
             overview: true,

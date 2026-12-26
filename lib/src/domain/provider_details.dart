@@ -56,6 +56,8 @@ enum ProviderProtocol {
       ModelPurpose.text,
       ModelPurpose.imageGeneration,
       ModelPurpose.videoGeneration,
+      ModelPurpose.realtimeCall,
+      ModelPurpose.audioInput,
     },
   });
   final String label;
@@ -221,7 +223,7 @@ class ProviderDetails {
 
 void validateProviderDetails(ProviderDetails details, String baseUrl) {
   if (details.protocol == ProviderProtocol.speechSynthesis) {
-    if (details.speechApi == null) throw ArgumentError('请先配置语音接口');
+    if (details.speechApi == null) throw ArgumentError('请先配置语音合成接口');
     details.speechApi!.validate();
   }
   if (details.name.trim().isEmpty || details.name.length > 60) {
@@ -255,7 +257,7 @@ void validateProviderDetails(ProviderDetails details, String baseUrl) {
         endpoint.host.isEmpty ||
         endpoint.userInfo.isNotEmpty ||
         endpoint.hasFragment) {
-      throw ArgumentError('请填写有效的 HTTPS 余额查询地址');
+      throw ArgumentError('请填写有效的 HTTPS 余额查询地址', 'url');
     }
     if (balance.topUpUrl.isNotEmpty) {
       final topUp = Uri.tryParse(balance.topUpUrl);
@@ -263,29 +265,56 @@ void validateProviderDetails(ProviderDetails details, String baseUrl) {
           topUp.scheme != 'https' ||
           topUp.host.isEmpty ||
           topUp.userInfo.isNotEmpty) {
-        throw ArgumentError('请填写有效的 HTTPS 充值地址');
+        throw ArgumentError('请填写有效的 HTTPS 充值地址', 'topUpUrl');
       }
     }
-    if (balance.totalPath.isEmpty ||
-        balance.toppedUpPath.isEmpty ||
-        balance.grantedPath.isEmpty ||
-        (balance.currencyPath.isEmpty && balance.currency.isEmpty) ||
-        balance.grantedLabel.isEmpty ||
-        (balance.successPath.isNotEmpty && balance.successValue.isEmpty)) {
-      throw ArgumentError('余额解析配置不完整');
+    if (!balance.unitsPerCurrency.isFinite || balance.unitsPerCurrency <= 0) {
+      throw ArgumentError('每单位额度必须大于零', 'unitsPerCurrency');
+    }
+    final header = balance.accountHeader;
+    if (header.isNotEmpty &&
+        (!balance.separateToken ||
+            !RegExp(r'^[a-zA-Z][a-zA-Z0-9_-]*$').hasMatch(header) ||
+            const {
+              'authorization',
+              'host',
+              'content-length',
+              'transfer-encoding',
+              'connection',
+              'cookie',
+              'proxy-authorization',
+            }.contains(header.toLowerCase()))) {
+      throw ArgumentError('请检查账号请求头名称和授权方式', 'accountHeader');
+    }
+    if (balance.accountPath.isNotEmpty && header.isEmpty) {
+      throw ArgumentError('核对账号需要配置账号请求头', 'accountHeader');
+    }
+    if (balance.totalPath.isEmpty) {
+      throw ArgumentError('请填写可用余额字段', 'totalPath');
+    }
+    if (balance.currencyPath.isEmpty && balance.currency.isEmpty) {
+      throw ArgumentError('请填写固定币种或币种字段', 'currency');
+    }
+    if (balance.grantedPath.isNotEmpty && balance.grantedLabel.isEmpty) {
+      throw ArgumentError('请填写赠送余额名称', 'grantedLabel');
+    }
+    if (balance.successPath.isNotEmpty && balance.successValue.isEmpty) {
+      throw ArgumentError('请填写请求成功值', 'successValue');
     }
     final pathPattern = RegExp(r'^[^.\s]+(?:\.[^.\s]+)*$');
-    for (final path in [
-      balance.itemsPath,
-      balance.availablePath,
-      balance.successPath,
-      balance.currencyPath,
-      balance.totalPath,
-      balance.toppedUpPath,
-      balance.grantedPath,
-    ]) {
-      if (path.isNotEmpty && !pathPattern.hasMatch(path)) {
-        throw ArgumentError('余额字段路径格式不正确');
+    final paths = {
+      'accountPath': balance.accountPath,
+      'itemsPath': balance.itemsPath,
+      'availablePath': balance.availablePath,
+      'successPath': balance.successPath,
+      'currencyPath': balance.currencyPath,
+      'totalPath': balance.totalPath,
+      'toppedUpPath': balance.toppedUpPath,
+      'grantedPath': balance.grantedPath,
+    };
+    for (final entry in paths.entries) {
+      if (entry.value.isNotEmpty && !pathPattern.hasMatch(entry.value)) {
+        throw ArgumentError('余额字段路径格式不正确', entry.key);
       }
     }
   }

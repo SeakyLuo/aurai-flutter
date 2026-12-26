@@ -72,6 +72,9 @@ class AuraiApplication : Application() {
         FlutterInjector.instance().flutterLoader().ensureInitializationComplete(this, null)
         flutterEngine = FlutterEngine(this)
         MiniappTasks.register(this, flutterEngine)
+        CallProjection.register(this, flutterEngine.dartExecutor.binaryMessenger)
+        CallPcmOutput.register(flutterEngine.dartExecutor.binaryMessenger)
+        CameraOverlay.register(flutterEngine.dartExecutor.binaryMessenger)
         GeneratedPluginRegistrant.registerWith(flutterEngine)
         DataManagementAccess(this, flutterEngine.dartExecutor.binaryMessenger, ::loadModelConfig)
         flutterEngine.platformViewsController.registry.registerViewFactory(

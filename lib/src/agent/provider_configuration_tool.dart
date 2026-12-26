@@ -20,7 +20,7 @@ class ProviderConfigurationTool
     'configureModelProvider':
         'Create or update a named OpenAI-compatible provider after consulting official documentation. Protocols openaiChatCompletions and responses are supported. Supply provider from listModelProviders to update or rename an existing provider without changing its identity. Website is a public homepage, separate from API base URL. Models is the saved model list; removing a name only removes it from suggestions, not existing AI selections. modelPurposeField is an optional dot-separated path inside each model-list item, such as architecture.output_modalities or type; recognized values include text/chat, image, video, music/audio. Supply the API base URL (usually ending /v1), not /chat/completions or /responses. Does not choose the default model or change any AI model. A changed endpoint clears its saved key. Never put credentials in arguments or URLs. Name matching an existing account updates it when provider is omitted.',
     'configureProviderBalance':
-        'Create or update a saved provider balance query configuration. Read listModelProviders first, and consult the provider official API documentation for its HTTPS balance URL and JSON fields. Supply null balance to restore the built-in preset or remove a custom configuration. itemsPath points to an array; leave it empty for one balance object. totalPath, toppedUpPath, grantedPath and currencyPath are dot-separated keys relative to each item; availablePath and successPath are relative to the root. successValue is the expected value of successPath, such as true or 0. When availablePath is empty, availability is derived from positive total. currency is used when currencyPath is empty. topUpUrl is an optional HTTPS browser page and does not make a payment. Never put credentials in arguments or URLs.',
+        'Create or update a saved provider balance query configuration. Read listModelProviders first, and consult the provider official API documentation for its HTTPS balance URL and JSON fields. Supply null balance to restore the built-in preset or remove a custom configuration. itemsPath points to an array; leave it empty for one balance object. totalPath, toppedUpPath, grantedPath and currencyPath are dot-separated keys relative to each item; availablePath and successPath are relative to the root. successValue is the expected value of successPath, such as true or 0. When availablePath is empty, availability is derived from positive total. currency is used when currencyPath is empty. topUpUrl is an optional HTTPS browser page and does not make a payment. Optional breakdown paths can be omitted. unitsPerCurrency divides all amounts (default 1). Set separateToken for a dedicated Bearer token, accountHeader for the optional account header name and accountPath for matching the account in the root response. The user authorizes locally. Never put credentials in arguments or URLs.',
     'configureProviderIcon':
         'Set a saved provider icon from an existing local image file accessible to Aurai. Read listModelProviders first. Supply null imagePath to restore the provider default. This works for all provider protocols. Do not ask the user to type a provider reference.',
     'requestModelProviderKey':
@@ -137,12 +137,16 @@ class ProviderConfigurationTool
               'currencyPath': {'type': 'string'},
               'currency': {'type': 'string'},
               'totalPath': {'type': 'string'},
+              'separateToken': {'type': 'boolean'},
+              'accountHeader': {'type': 'string'},
+              'accountPath': {'type': 'string'},
+              'unitsPerCurrency': {'type': 'number', 'exclusiveMinimum': 0},
               'toppedUpPath': {'type': 'string'},
               'grantedPath': {'type': 'string'},
               'grantedLabel': {'type': 'string'},
               'topUpUrl': {'type': 'string'},
             },
-            'required': ['url', 'totalPath', 'toppedUpPath', 'grantedPath'],
+            'required': ['url', 'totalPath'],
             'additionalProperties': false,
           },
         } else if (name != 'listModelProviders')

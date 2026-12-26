@@ -1,6 +1,6 @@
 enum ModelReasoning {
   inherit('跟随供应商'),
-  automatic('由模型决定'),
+  automatic('由服务端决定'),
   none('关闭'),
   enabled('开启'),
   minimal('极低'),

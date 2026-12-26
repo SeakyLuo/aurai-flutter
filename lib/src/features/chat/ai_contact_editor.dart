@@ -231,8 +231,8 @@ class _AiContactEditorState extends State<AiContactEditor> {
               (old?.preferences ?? const AiPreferences()).systemPrompt,
           customInstructions: _role.text.trim(),
           responses: _responses,
-          screenAccess: old?.preferences.screenAccess ?? false,
           speech: old?.preferences.speech,
+          fastMode: old?.preferences.fastMode ?? false,
           reasoning: old?.preferences.reasoning ?? ModelReasoning.inherit,
         ),
         modelSelection:

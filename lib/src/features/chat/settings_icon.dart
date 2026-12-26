@@ -24,6 +24,7 @@ enum SettingsIconType {
   note,
   info,
   balance,
+  coins,
   appearance,
   language,
   notifications,
@@ -38,6 +39,7 @@ enum SettingsIconType {
   check,
   link,
   reset,
+  fastReasoning,
   tasks,
   execution,
   taskList,
@@ -526,6 +528,18 @@ class _SettingsIconPainter extends CustomPainter {
             ..lineTo(19, 7),
           pen,
         );
+      case SettingsIconType.fastReasoning:
+        canvas.drawPath(
+          Path()
+            ..moveTo(13.5, 2.8)
+            ..lineTo(4, 14)
+            ..lineTo(10.5, 14)
+            ..lineTo(9, 21.2)
+            ..lineTo(20, 9)
+            ..lineTo(13, 9)
+            ..close(),
+          pen,
+        );
       case SettingsIconType.reset:
         canvas.drawPath(
           Path()
@@ -537,6 +551,30 @@ class _SettingsIconPainter extends CustomPainter {
             ..moveTo(5, 4.5)
             ..lineTo(5, 9)
             ..lineTo(9.5, 9),
+          pen,
+        );
+      case SettingsIconType.coins:
+        canvas.drawOval(const Rect.fromLTWH(8, 2, 13, 6), pen);
+        canvas.drawPath(
+          Path()
+            ..moveTo(8, 5)
+            ..lineTo(8, 10)
+            ..moveTo(21, 5)
+            ..lineTo(21, 14)
+            ..cubicTo(21, 15.7, 18, 17, 14, 17)
+            ..moveTo(21, 9.5)
+            ..cubicTo(21, 11.2, 18, 12.5, 14, 12.5),
+          pen,
+        );
+        canvas.drawOval(const Rect.fromLTWH(2.5, 10, 11.5, 5.5), pen);
+        canvas.drawPath(
+          Path()
+            ..moveTo(2.5, 12.75)
+            ..lineTo(2.5, 19)
+            ..cubicTo(2.5, 22.7, 14, 22.7, 14, 19)
+            ..lineTo(14, 12.75)
+            ..moveTo(2.5, 16)
+            ..cubicTo(2.5, 19.7, 14, 19.7, 14, 16),
           pen,
         );
       case SettingsIconType.balance:

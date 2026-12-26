@@ -420,7 +420,7 @@ class _ModelProviderDetailState extends State<ModelProviderDetail> {
                         ],
                         const SizedBox(height: 24),
                         ...[
-                          const _Label('语音接口配置'),
+                          const _Label('语音合成配置'),
                           _ModelChoice(
                             label: '请求与音频',
                             onTap: _locked
@@ -608,15 +608,20 @@ class _ModelProviderDetailState extends State<ModelProviderDetail> {
             _draft.copyWith(model: entry.key.isEmpty ? _model : entry.key),
           );
         }
+        final config = ModelConfig(
+          service: _service,
+          apiKey: _apiKey,
+          model: _model,
+          baseUrl: uri.toString(),
+          reasoning: _reasoning,
+          details: _details,
+        );
+        final edit = _modelDraft.balanceEdit;
+        if (edit != null && !edit.scope.matches(config)) {
+          throw ArgumentError('供应商连接信息已修改，请重新设置余额授权');
+        }
         await widget.controller.saveConfig(
-          ModelConfig(
-            service: _service,
-            apiKey: _apiKey,
-            model: _model,
-            baseUrl: uri.toString(),
-            reasoning: _reasoning,
-            details: _details,
-          ),
+          config,
           defaultService: widget.credentialsOnly
               ? widget.controller.modelSettings.activeService
               : _defaultService,
@@ -624,6 +629,7 @@ class _ModelProviderDetailState extends State<ModelProviderDetail> {
               ? null
               : widget.controller.activeConversation.defaultSenderId,
         );
+        if (edit != null) await edit.scope.apply(edit.value);
       }
       if (!mounted) return;
       if (widget.creating) {

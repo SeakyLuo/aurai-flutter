@@ -28,6 +28,7 @@ Future<void> openHomeConversation(
   ChatController controller,
   String id, {
   String? messageId,
+  String? callSenderId,
   bool waitForClose = false,
   bool resetStack = false,
 }) async {
@@ -39,6 +40,7 @@ Future<void> openHomeConversation(
       controller: controller,
       stacked: true,
       initialMessageId: messageId,
+      callSenderId: callSenderId,
     ),
   );
   if (resetStack) HomePage.showConversations();

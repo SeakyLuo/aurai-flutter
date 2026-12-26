@@ -1,3 +1,4 @@
+import 'call_transcripts.dart';
 import 'private_task_state.dart';
 import 'organized_task_schema.dart';
 import 'subagent_runs.dart';
@@ -45,7 +46,7 @@ const personalChatSchema = [
 
 Future<Database> openConversationDatabase() async => openDatabase(
   '${await getDatabasesPath()}/aurai.sqlite',
-  version: 101,
+  version: 102,
   onOpen: (db) async {
     await db.update('approval_requests', {
       'status': 'cancelled',
@@ -74,11 +75,13 @@ Future<Database> openConversationDatabase() async => openDatabase(
       );
     }
     if (oldVersion < 101) await migrateInteractiveContent(db);
+    if (oldVersion < 102) await migrateCallTranscripts(db);
   },
   onCreate: (db, version) async {
     final batch = db.batch();
     for (final statement in [
       ..._schema,
+      ...callTranscriptSchema,
       ...personalChatSchema,
       privateTaskStateSchema,
       ...subagentRunSchema,

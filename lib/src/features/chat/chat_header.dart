@@ -75,6 +75,8 @@ class ChatHeader extends StatelessWidget implements PreferredSizeWidget {
                   onPressed: onBack,
                 ),
               ),
+              if (controller.activeConversation.kind == ConversationKind.direct)
+                const SizedBox(width: RoundAction.defaultSize + 1),
               Expanded(
                 child: controller.activeConversation.isPersonalChat
                     ? Center(
@@ -160,6 +162,9 @@ class ChatHeader extends StatelessWidget implements PreferredSizeWidget {
                     : const SizedBox.shrink(),
               ),
               ConversationMore(
+                showCall:
+                    controller.activeConversation.kind ==
+                    ConversationKind.direct,
                 controller: controller,
                 beforeDelete: beforeDelete,
                 originTaskId: originTaskId,

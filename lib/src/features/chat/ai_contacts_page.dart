@@ -425,7 +425,8 @@ class _AiContactsPageState extends State<AiContactsPage> {
                     height: widget.embedded ? 0 : settingsHeaderHeight(context),
                   ),
                 ),
-                if (!_archived && !widget.selectForConversation)
+                if (!_archived &&
+                    !widget.selectForConversation)
                   SliverToBoxAdapter(
                     child: Padding(
                       padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),

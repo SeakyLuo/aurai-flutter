@@ -129,7 +129,10 @@ class _ApprovalCenterPageState extends State<ApprovalCenterPage> {
                                               type: SettingsIconType.permission,
                                             ),
                                             title: Text(
-                                              '${row['title']}',
+                                              row['kind'] == 'screenAccess'
+                                                  ? ApprovalCenterStore
+                                                        .screenAccessCopy['title']!
+                                                  : '${row['title']}',
                                               maxLines: 2,
                                               overflow: TextOverflow.ellipsis,
                                             ),

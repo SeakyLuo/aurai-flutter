@@ -25,7 +25,6 @@ extension _PendingConfirmationActions on ChatController {
     String? runId,
     String? conversationId,
     String senderId = 'agent:aurai',
-    bool screenAccess = false,
     String? taskTitle,
     Future<void>? cancellation,
   }) async {
@@ -34,6 +33,19 @@ extension _PendingConfirmationActions on ChatController {
       return false;
     final fingerprint = '$senderId:${call.name}:${jsonEncode(call.arguments)}';
     if (_deniedConfirmations.contains(fingerprint)) return false;
+    final screen =
+        isScreenTool(call.name) ||
+        const {'observeDevice', 'waitForUi'}.contains(call.name);
+    if (screen) {
+      final result = await _requestAccessibility();
+      if (result['granted'] != true || !screenAccess.value) return false;
+      if (const {
+        'observeDevice',
+        'waitForUi',
+        'captureScreen',
+      }.contains(call.name))
+        return true;
+    }
     final accessibilityAvailable = capabilities.any(
       (capability) =>
           capability.id == 'android.accessibility' && capability.isAvailable,
@@ -46,7 +58,7 @@ extension _PendingConfirmationActions on ChatController {
     conversationId ??= _runningConversation!.id;
     final existing =
         !definition.singleUseConfirmation &&
-        ((screenAccess && isScreenTool(call.name)) ||
+        (screen ||
             toolApprovals.allows(conversationId, call, senderId, definition));
     final sender = (await _store.database.query(
       'message_senders',

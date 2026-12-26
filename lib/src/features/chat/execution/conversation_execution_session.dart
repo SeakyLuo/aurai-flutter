@@ -82,9 +82,6 @@ class ConversationExecutionSession {
   UserQuestion? pendingQuestion;
   Completer<Map<String, Object?>>? accessibilityRequest;
   bool accessibilityRequestPending = false;
-  Timer? accessibilityTimer;
-  DateTime? accessibilityDeadline;
-  bool accessibilitySettingsOpened = false;
   Set<String> deniedConfirmations = {};
   bool accessibilityDeclined = false;
 
@@ -230,7 +227,6 @@ class ConversationExecutionSession {
     if (question != null && !question.result.isCompleted) {
       question.result.complete({'cancelled': true});
     }
-    accessibilityTimer?.cancel();
     accessibilityRequest?.complete({
       'granted': false,
       'reason': 'Conversation execution disposed',

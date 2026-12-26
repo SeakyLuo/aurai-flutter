@@ -106,7 +106,7 @@ class ToolSearch implements AgentTool, RuntimeCapabilityAgentTool {
       'local.attachments' =>
         '附件 文档 文件 PDF Word 音频 视频 attachment file document audio video',
       'local.history' =>
-        '群历史 群聊记录 读取群消息 历史 会话 消息 数据库 记录 group chat history conversation message database',
+        '通话记录 语音通话 视频通话 电话 转录 转写 call transcript 群历史 群聊记录 读取群消息 历史 会话 消息 数据库 记录 group chat history conversation message database',
       'local.git' =>
         'Git 配置 用户名 邮箱 默认分支 HTTPS 令牌 token credentials identity branch version control',
       'android.accessibility' || 'android.observe' || 'screenAccess' =>

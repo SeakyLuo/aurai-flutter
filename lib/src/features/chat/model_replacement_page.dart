@@ -90,6 +90,8 @@ class _ModelReplacementPageState extends State<ModelReplacementPage> {
     ModelPurpose.videoGeneration => '视频生成',
     ModelPurpose.musicGeneration => '音乐生成',
     ModelPurpose.speechSynthesis => '语音合成',
+    ModelPurpose.audioInput => '原生音频输入',
+    ModelPurpose.realtimeCall => '实时通话',
   };
 
   String get _allModelsLabel => widget.purpose == ModelPurpose.text
@@ -107,6 +109,8 @@ class _ModelReplacementPageState extends State<ModelReplacementPage> {
           ModelPurpose.videoGeneration => '默认视频生成模型',
           ModelPurpose.musicGeneration => '默认音乐生成模型',
           ModelPurpose.speechSynthesis => '默认语音合成模型',
+          ModelPurpose.audioInput => '原生音频输入',
+          ModelPurpose.realtimeCall => '默认实时通话模型',
         },
   ].join('、');
 

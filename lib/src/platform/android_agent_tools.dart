@@ -74,7 +74,7 @@ class RequestAccessibilityAccessTool implements AgentTool {
     waitsForUser: true,
     executionTimeout: Duration(seconds: 155),
     description:
-        'Ask the user to enable Aurai accessibility access when UI observation or interaction is needed. Request once and wait for the user to return. Respect denial; choose another route or explain the limitation.',
+        'Open Android accessibility settings if needed, then request persistent screen access for all Aurai contacts in the approval center. Request once and wait for the user to return. Respect denial; choose another route or explain the limitation.',
     inputSchema: <String, Object?>{
       'type': 'object',
       'properties': <String, Object?>{},

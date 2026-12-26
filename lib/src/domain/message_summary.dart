@@ -37,7 +37,15 @@ abstract final class MessageSummary {
     String? htmlTitle,
     String? interactiveTitle,
     bool interactiveVote = false,
+    Map? voiceCall,
   }) {
+    if (voiceCall != null) {
+      final summary = (voiceCall['summary'] as String).trim().replaceAll(
+        RegExp(r'\s+'),
+        ' ',
+      );
+      return summary.isEmpty ? '[通话] 已结束' : '[通话] $summary';
+    }
     final labels = attachments.toSet();
     final htmlFiles = labels
         .where((label) => label.startsWith('[小程序] '))
@@ -91,6 +99,7 @@ abstract final class MessageSummary {
           ? message.text
           : '${message.interactive!.title}\n${message.interactive!.body}',
       htmlTitle: message.htmlGame?.title ?? message.miniappShare?.title,
+      voiceCall: message.messageMetadata?.participation['voiceCall'] as Map?,
       interactiveTitle: message.interactive?.title,
       interactiveVote: message.interactive?.isVote == true,
       attachments: includeAttachments

@@ -22,11 +22,13 @@ import '../../memory/memory_summary_page.dart';
 import '../../skills/skills_page.dart';
 import '../../utils/widget_utils.dart';
 import 'chat_controller.dart';
+import 'camera_call_page.dart';
 import 'ai_contact_editor.dart';
 import 'ai_model_page.dart';
 import 'ai_speech_page.dart';
 import 'profile_avatar_preview.dart';
 import 'glass_surface.dart';
+import 'dialog_action_button.dart';
 import 'settings_appearance.dart';
 import 'settings_icon.dart';
 
@@ -105,10 +107,11 @@ class _AiContactPageState extends State<AiContactPage> {
     if (mounted) _reload();
   }
 
-  Future<void> _message() async {
+  Future<void> _message({bool call = false}) async {
     if (_busy) return;
     setState(() => _busy = true);
     try {
+      if (call && CameraCallPage.resumeExisting(widget.senderId)) return;
       final id = await widget.controller.openAiConversation(_ai!);
       if (!mounted) return;
       await openHomeConversation(
@@ -116,6 +119,7 @@ class _AiContactPageState extends State<AiContactPage> {
         widget.controller,
         id,
         waitForClose: true,
+        callSenderId: call ? widget.senderId : null,
       );
     } on Object catch (error) {
       if (mounted)
@@ -456,6 +460,15 @@ class _AiContactPageState extends State<AiContactPage> {
                         ? _archive
                         : _addFriend,
                   ),
+                  if (!ai.sender.archived && _isFriend) ...[
+                    const SizedBox(height: 12),
+                    DialogActionButton(
+                      text: '音视频通话',
+                      role: DialogActionRole.secondary,
+                      liquidGlass: true,
+                      onPressed: _busy ? null : () => _message(call: true),
+                    ),
+                  ],
                 ],
               ),
       ),

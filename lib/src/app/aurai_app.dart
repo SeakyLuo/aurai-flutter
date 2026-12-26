@@ -1,6 +1,5 @@
 import '../features/chat/home_navigation.dart';
 import '../features/chat/approval_request_dialog.dart';
-import '../storage/approval_center_store.dart';
 import '../html_games/html_route_observer.dart';
 import '../features/chat/image_action_scope.dart';
 import 'package:flutter/material.dart';
@@ -44,7 +43,7 @@ class AuraiApp extends StatelessWidget {
                     : Brightness.dark,
               ),
           child: ApprovalPromptHost(
-            store: ApprovalCenterStore(controller.htmlStore.database),
+            store: controller.approvalCenter,
             child: ImageActionScope(controller: controller, child: child!),
           ),
         );

@@ -16,7 +16,8 @@ const approvalCenterSchema = [
 ];
 
 class ApprovalCenterStore {
-  ApprovalCenterStore(this.database);
+  ApprovalCenterStore(this.database, this._decideScreenAccess);
+  final Future<void> Function(String, String) _decideScreenAccess;
   final Database database;
   static final changes = StreamController<void>.broadcast();
   static final prompts = StreamController<String>.broadcast();
@@ -68,11 +69,39 @@ class ApprovalCenterStore {
     );
   }
 
+  static const screenAccessCopy = {
+    'title': '允许 AI 操作屏幕？',
+    'description':
+        'AI 可以读取屏幕内容并发送给模型，也可以点击、输入和滚动。授权对整个 Aurai 生效，可随时在「设置 → 设备能力 → 屏幕操作」中关闭。',
+  };
+
+  Future<String> requestScreenAccess() => database.transaction((txn) async {
+    final pending = await txn.query(
+      'approval_requests',
+      columns: ['id'],
+      where: "status = 'pending' AND kind = 'screenAccess'",
+      limit: 1,
+    );
+    if (pending.isNotEmpty) return pending.single['id'] as String;
+    final now = DateTime.now().microsecondsSinceEpoch;
+    final id = 'screen:$now';
+    await insert(txn, {
+      'id': id,
+      'kind': 'screenAccess',
+      ...screenAccessCopy,
+      'sender_name': 'Aurai',
+      'requested_at': now,
+    });
+    return id;
+  });
+
   Future<void> decide(Map<String, Object?> row, String decision) async {
     final id = row['id'] as String;
     final current = await read(id);
     if (current['status'] != 'pending') throw StateError('此申请已处理');
-    if (row['kind'] == 'miniapp') {
+    if (current['kind'] == 'screenAccess') {
+      await _decideScreenAccess(id, decision);
+    } else if (row['kind'] == 'miniapp') {
       await MiniappTeamStore(database).manage(
         row['app_id'] as String,
         MessageSender.localUser.id,

@@ -328,7 +328,7 @@ class ExecutionProgress extends StatelessWidget {
   }
 
   String get _title => switch (state) {
-    ChatRunState.running when accessibilityRequestPending => '等待开启无障碍',
+    ChatRunState.running when accessibilityRequestPending => '等待屏幕操作授权',
     ChatRunState.running => senderName == null ? '正在思考' : '$senderName 正在思考',
     ChatRunState.stopping => '正在停止',
     ChatRunState.failed => '任务未完成',

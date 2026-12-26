@@ -77,8 +77,8 @@ class _PersonalizationPageState extends State<PersonalizationPage> {
           systemPrompt: _prompt.text,
           customInstructions: _instructions.text,
           responses: _preferences,
-          screenAccess: _profile.preferences.screenAccess,
           speech: _profile.preferences.speech,
+          fastMode: _profile.preferences.fastMode,
           reasoning: _profile.preferences.reasoning,
         ),
       );

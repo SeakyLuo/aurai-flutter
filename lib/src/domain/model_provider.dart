@@ -246,6 +246,7 @@ class ModelConfig {
     this.service = ModelService.openAi,
     required this.model,
     required this.baseUrl,
+    this.fastMode = false,
     this.reasoning = ModelReasoning.automatic,
     this.details,
   });
@@ -270,12 +271,20 @@ class ModelConfig {
   final String apiKey;
   final String model;
   final String baseUrl;
+  final bool fastMode;
   final ModelReasoning reasoning;
   final ProviderDetails? details;
   String get displayName => details?.name ?? service.label;
   String? get icon => details?.icon;
   String get website => details?.website ?? service.defaultWebsite;
   ProviderProtocol get protocol => details?.protocol ?? service.defaultProtocol;
+  bool get usesAccountToken => balanceConfig?.separateToken == true;
+  bool get supportsSystemOne =>
+      protocol == ProviderProtocol.typeSafe ||
+      savedModels.any(
+        (id) => apiModelFor(id).split('/').last.startsWith('jev-'),
+      );
+
   ProviderBalanceConfig? get balanceConfig {
     if (details?.balance case final configured?) return configured;
     final preset = service.defaultBalance;
@@ -311,7 +320,8 @@ class ModelConfig {
       details?.speechApiKey.isNotEmpty == true ? details!.speechApiKey : apiKey;
   Set<ModelPurpose> get supportedModelPurposes => {
     ...protocol.supportedModelPurposes,
-    if (service == ModelService.dmxapi) ModelPurpose.decision,
+    if (service == ModelService.dmxapi || supportsSystemOne)
+      ModelPurpose.decision,
     if (speechApi != null) ModelPurpose.speechSynthesis,
   };
   List<({String id, String name})> get modelCatalog => [
@@ -329,6 +339,21 @@ class ModelConfig {
   String apiModelFor(String id) => details?.modelApiNames[id] ?? id;
   String get apiModel => apiModelFor(model);
 
+  bool get supportsFastMode =>
+      service == ModelService.openAi &&
+      Uri.parse(baseUrl).host == 'api.openai.com' &&
+      const {
+        'gpt-5.4',
+        'gpt-5.4-mini',
+        'gpt-5.5',
+        'gpt-5.6',
+        'gpt-6-astra',
+        'gpt-6.1-sol',
+        'gpt-6.2-astra',
+        'gpt-6.2-sol',
+        'gpt-6.3-astra',
+      }.contains(apiModel);
+
   List<String> get savedModels => details?.models ?? const [];
   ModelReasoning reasoningFor(String model) =>
       details?.modelReasoning[model] ?? reasoning;
@@ -336,6 +361,7 @@ class ModelConfig {
     String? apiKey,
     String? model,
     String? baseUrl,
+    bool? fastMode,
     ModelReasoning? reasoning,
     ProviderDetails? details,
   }) => ModelConfig(
@@ -343,6 +369,7 @@ class ModelConfig {
     apiKey: apiKey ?? this.apiKey,
     model: model ?? this.model,
     baseUrl: baseUrl ?? this.baseUrl,
+    fastMode: fastMode ?? this.fastMode,
     reasoning: reasoning ?? this.reasoning,
     details: details ?? this.details,
   );

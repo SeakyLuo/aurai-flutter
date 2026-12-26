@@ -248,6 +248,8 @@ class _ModelTypeRecognitionPageState extends State<ModelTypeRecognitionPage> {
     ModelPurpose.videoGeneration => '视频',
     ModelPurpose.musicGeneration => '音乐',
     ModelPurpose.speechSynthesis => '语音合成',
+    ModelPurpose.audioInput => '原生音频输入',
+    ModelPurpose.realtimeCall => '实时通话',
   };
 
   Widget _ruleField(ModelPurpose type) => Padding(

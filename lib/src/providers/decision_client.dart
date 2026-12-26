@@ -59,7 +59,8 @@ class DecisionClient {
     if (config.service == ModelService.dmxapi) {
       return Uri.parse(config.baseUrl).replace(path: '/typesafe/v1/systemone');
     }
-    if (config.protocol != ProviderProtocol.typeSafe) {
+    if (!config.supportsSystemOne &&
+        !config.apiModel.split('/').last.startsWith('jev-')) {
       throw StateError('当前供应商未配置 TypeSafe System One 决策协议');
     }
     final base = config.baseUrl.replaceFirst(RegExp(r'/$'), '');

@@ -11,6 +11,7 @@ Future<Map<String, Object?>> readResponsesStream(
   void Function()? onProcessingStarted,
   void Function(int index)? onMessageStarted,
   void Function(int index)? onMessageCompleted,
+  void Function(Map item)? onFunctionReady,
 }) async {
   final reasoningParts = <(int, String, int), String>{};
   String lastReasoning = '';
@@ -112,6 +113,10 @@ Future<Map<String, Object?>> readResponsesStream(
         final item = event['item'] as Map;
         inspectItem(item);
         if (event['type'] == 'response.output_item.done') {
+          if (item['type'] == 'function_call' &&
+              item['status'] == 'completed') {
+            onFunctionReady?.call(item);
+          }
           readReasoningItem(item, event['output_index'] as int);
         }
         if (event['type'] == 'response.output_item.done' &&

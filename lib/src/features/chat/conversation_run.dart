@@ -222,7 +222,6 @@ extension ConversationRun on ChatController {
             runId: runId,
             conversationId: runConversation.id,
             senderId: reply.senderId,
-            screenAccess: reply.profile.preferences.screenAccess,
           );
       final executor = GroupToolExecutor(
         registry: registry,

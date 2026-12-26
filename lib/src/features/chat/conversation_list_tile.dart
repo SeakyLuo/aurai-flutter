@@ -27,6 +27,7 @@ class ConversationListTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final item = conversation;
+    final call = controller.activeCall;
     final group = item.kind == ConversationKind.group;
     return Material(
       color: item.isPinned
@@ -89,15 +90,27 @@ class ConversationListTile extends StatelessWidget {
             ],
           ],
         ),
-        subtitle: ConversationPreviewText(
-          prefix: group && item.unreadMessageCount > 0
-              ? '[${item.unreadMessageCount}条] '
-              : '',
-          showFailure: true,
-          showRunning: item.isTask,
-          conversation: item,
-          emptyText: item.isTask ? '开始任务' : '开始聊天',
-        ),
+        subtitle: call != null && call.conversationId == item.id
+            ? ValueListenableBuilder<String>(
+                valueListenable: call.elapsed,
+                builder: (context, elapsed, _) => Text(
+                  '[通话中]${elapsed.replaceFirst(RegExp(r'^0'), '')}',
+                  maxLines: 1,
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              )
+            : ConversationPreviewText(
+                prefix: group && item.unreadMessageCount > 0
+                    ? '[${item.unreadMessageCount}条] '
+                    : '',
+                showFailure: true,
+                showRunning: item.isTask,
+                conversation: item,
+                emptyText: item.isTask ? '开始任务' : '开始聊天',
+              ),
         onTap: onTap,
       ),
     );

@@ -11,9 +11,13 @@ import '../../providers/model_purpose_catalog.dart';
 import '../../providers/openrouter_models.dart';
 import 'chat_controller.dart';
 import 'model_choice_sheet.dart';
+import '../../providers/model_reasoning_options.dart';
+import 'model_reasoning_field.dart';
 import 'model_replacement_page.dart';
 import 'model_provider_icon.dart';
 import 'model_settings_sheet.dart';
+import 'call_model_choice.dart';
+import 'parallel_voice_setting.dart';
 import 'settings_appearance.dart';
 import 'settings_icon.dart';
 
@@ -71,6 +75,11 @@ class _DefaultModelsPageState extends State<DefaultModelsPage> {
   }
 
   Future<void> _select(ModelPurpose purpose) async {
+    if (purpose == ModelPurpose.realtimeCall) {
+      await chooseCallModel(context, widget.controller);
+      if (mounted) setState(() {});
+      return;
+    }
     final service = _currentService(purpose);
     final account = service == null
         ? null
@@ -95,6 +104,8 @@ class _DefaultModelsPageState extends State<DefaultModelsPage> {
     ModelPurpose.text =>
       widget.controller.modelSettings.modelDefaults[purpose]?.service ??
           widget.controller.modelSettings.activeService,
+    ModelPurpose.audioInput ||
+    ModelPurpose.realtimeCall ||
     ModelPurpose.decision ||
     ModelPurpose.speechSynthesis ||
     ModelPurpose.videoGeneration =>
@@ -125,6 +136,8 @@ class _DefaultModelsPageState extends State<DefaultModelsPage> {
               ModelPurpose.videoGeneration =>
                 profile.protocol.supportsChatModels,
               ModelPurpose.text => profile.protocol.supportsChatModels,
+              ModelPurpose.audioInput ||
+              ModelPurpose.realtimeCall ||
               ModelPurpose.decision ||
               ModelPurpose.musicGeneration ||
               ModelPurpose.speechSynthesis =>
@@ -149,6 +162,11 @@ class _DefaultModelsPageState extends State<DefaultModelsPage> {
   }
 
   Future<void> _selectProvider(ModelPurpose purpose) async {
+    if (purpose == ModelPurpose.realtimeCall) {
+      await chooseCallModel(context, widget.controller, changeProvider: true);
+      if (mounted) setState(() {});
+      return;
+    }
     var accounts = _accounts(purpose);
     if (accounts.isEmpty) {
       await _providers();
@@ -220,6 +238,8 @@ class _DefaultModelsPageState extends State<DefaultModelsPage> {
           ModelPurpose.videoGeneration =>
             info?.outputModalities.contains('video') ?? true,
           ModelPurpose.imageGeneration => false,
+          ModelPurpose.audioInput ||
+          ModelPurpose.realtimeCall ||
           ModelPurpose.decision ||
           ModelPurpose.musicGeneration ||
           ModelPurpose.speechSynthesis =>
@@ -319,6 +339,10 @@ class _DefaultModelsPageState extends State<DefaultModelsPage> {
   }
 
   String _subtitle(ModelPurpose purpose) {
+    if (purpose == ModelPurpose.realtimeCall) {
+      final model = realtimeConfig(widget.controller.modelSettings);
+      return model == null ? '未设置' : callModelLabel(model, model.model);
+    }
     final settings = widget.controller.modelSettings;
     if (purpose == ModelPurpose.imageGeneration) {
       final selected = widget.controller.imageGeneration;
@@ -355,6 +379,8 @@ class _DefaultModelsPageState extends State<DefaultModelsPage> {
   }
 
   bool _hasSelection(ModelPurpose purpose) {
+    if (purpose == ModelPurpose.realtimeCall)
+      return realtimeConfig(widget.controller.modelSettings) != null;
     if (purpose == ModelPurpose.imageGeneration) {
       return widget.controller.imageGeneration != null;
     }
@@ -371,6 +397,37 @@ class _DefaultModelsPageState extends State<DefaultModelsPage> {
     return purpose == ModelPurpose.text && settings.activeConfig.isConfigured;
   }
 
+  Widget _textReasoning() {
+    final settings = widget.controller.modelSettings;
+    final active = settings.activeConfig;
+    final account = settings.profile(active.service);
+    return ModelReasoningField(
+      choices: ReasoningOptions.forConfig(active),
+      value:
+          account.details?.modelReasoning[active.model] ??
+          ModelReasoning.inherit,
+      inheritedValue: account.reasoning,
+      description: '使用此模型的联系人会沿用该设置，已单独设置的联系人除外。',
+      onChanged: _loading != null
+          ? null
+          : (value) async {
+              setState(() => _loading = ModelPurpose.text);
+              try {
+                await widget.controller.saveModelReasoning(
+                  active.service,
+                  active.model,
+                  value,
+                );
+              } on Object catch (error) {
+                if (mounted)
+                  _notice(errorMessage(error), kind: ToastKind.error);
+              } finally {
+                if (mounted) setState(() => _loading = null);
+              }
+            },
+    );
+  }
+
   String _sectionTitle(ModelPurpose purpose) => switch (purpose) {
     ModelPurpose.text => '默认文本模型',
     ModelPurpose.decision => '默认决策模型',
@@ -378,6 +435,8 @@ class _DefaultModelsPageState extends State<DefaultModelsPage> {
     ModelPurpose.videoGeneration => '默认视频生成模型',
     ModelPurpose.musicGeneration => '默认音乐生成模型',
     ModelPurpose.speechSynthesis => '默认语音合成模型',
+    ModelPurpose.audioInput => '原生音频输入',
+    ModelPurpose.realtimeCall => '默认实时通话模型',
   };
 
   @override
@@ -397,7 +456,9 @@ class _DefaultModelsPageState extends State<DefaultModelsPage> {
               32,
             ),
             children: [
-              for (final purpose in ModelPurpose.values) ...[
+              for (final purpose in ModelPurpose.values.where(
+                (p) => p != ModelPurpose.audioInput,
+              )) ...[
                 Padding(
                   padding: const EdgeInsets.fromLTRB(18, 4, 8, 2),
                   child: Row(
@@ -458,6 +519,21 @@ class _DefaultModelsPageState extends State<DefaultModelsPage> {
                     onTap: _loading == null ? () => _select(purpose) : null,
                   ),
                 ),
+                if (purpose == ModelPurpose.text && _hasSelection(purpose))
+                  _textReasoning(),
+                if (purpose == ModelPurpose.realtimeCall)
+                  if (realtimeConfig(widget.controller.modelSettings)
+                      case final model?)
+                    if (supportsParallelVoice(model))
+                      ParallelVoiceSetting(
+                        key: ValueKey((
+                          model.service,
+                          model.baseUrl,
+                          model.model,
+                        )),
+                        model: model,
+                        controller: widget.controller,
+                      ),
                 const SizedBox(height: 14),
               ],
             ],

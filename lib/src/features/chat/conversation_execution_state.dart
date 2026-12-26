@@ -108,16 +108,6 @@ extension ConversationExecutionState on ChatController {
       _execution.accessibilityRequestPending;
   set accessibilityRequestPending(bool value) =>
       _execution.accessibilityRequestPending = value;
-  Timer? get _accessibilityTimer => _execution.accessibilityTimer;
-  set _accessibilityTimer(Timer? value) =>
-      _execution.accessibilityTimer = value;
-  DateTime? get accessibilityDeadline => _execution.accessibilityDeadline;
-  set accessibilityDeadline(DateTime? value) =>
-      _execution.accessibilityDeadline = value;
-  bool get _accessibilitySettingsOpened =>
-      _execution.accessibilitySettingsOpened;
-  set _accessibilitySettingsOpened(bool value) =>
-      _execution.accessibilitySettingsOpened = value;
   Set<String> get _deniedConfirmations => _execution.deniedConfirmations;
   bool get _accessibilityDeclined => _execution.accessibilityDeclined;
   set _accessibilityDeclined(bool value) =>

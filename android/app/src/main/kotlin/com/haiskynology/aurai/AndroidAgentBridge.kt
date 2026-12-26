@@ -98,6 +98,13 @@ class AndroidAgentBridge(private val context: Context) {
                 )
                 result.success(null)
             }
+            "openOverlaySettings" -> {
+                startActivity(Intent(
+                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                    Uri.parse("package:${context.packageName}"),
+                ))
+                result.success(null)
+            }
             "openAccessibilitySettings" -> {
                 startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
                 result.success(null)
@@ -159,11 +166,11 @@ class AndroidAgentBridge(private val context: Context) {
                 result.success(null)
             }
             "getScreenAccess" -> result.success(
-                context.getSharedPreferences("screen_access", Context.MODE_PRIVATE).getBoolean("allowed", false),
+                context.getSharedPreferences("screen_access", Context.MODE_PRIVATE).getBoolean("all_contacts", false),
             )
             "setScreenAccess" -> {
                 context.getSharedPreferences("screen_access", Context.MODE_PRIVATE)
-                    .edit().putBoolean("allowed", call.argument<Boolean>("allowed")!!).apply()
+                    .edit().putBoolean("all_contacts", call.argument<Boolean>("allowed")!!).apply()
                 result.success(null)
             }
             "requestConfirmation" -> requestConfirmation(call, result)
@@ -238,6 +245,11 @@ class AndroidAgentBridge(private val context: Context) {
                 "通知观察",
                 notificationAccess["availability"] as String,
                 notificationAccess["reason"] as String,
+            ),
+            capability(
+                "android.call.overlay", "通话悬浮窗",
+                if (Settings.canDrawOverlays(context)) "available" else "permissionRequired",
+                "切到桌面或其他应用时显示通话小窗",
             ),
             capability("android.accessibility", "跨 App 界面操作", accessAvailability, accessReason),
             capability(

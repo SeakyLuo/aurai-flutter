@@ -9,6 +9,9 @@ abstract final class ModelTypeRecognition {
     'image': ModelPurpose.imageGeneration,
     'images': ModelPurpose.imageGeneration,
     'image_generation': ModelPurpose.imageGeneration,
+    'audio_input': ModelPurpose.audioInput,
+    'realtime': ModelPurpose.realtimeCall,
+    'openai_realtime': ModelPurpose.realtimeCall,
     'video': ModelPurpose.videoGeneration,
     'videos': ModelPurpose.videoGeneration,
     'video_generation': ModelPurpose.videoGeneration,
@@ -95,6 +98,8 @@ abstract final class ModelTypeRecognition {
       .replaceAll('-', '_')) {
     'text' || 'chat' || 'completion' || 'llm' => ModelPurpose.text,
     'image' || 'images' || 'image_generation' => ModelPurpose.imageGeneration,
+    'audio_input' => ModelPurpose.audioInput,
+    'realtime' || 'openai_realtime' => ModelPurpose.realtimeCall,
     'video' || 'videos' || 'video_generation' => ModelPurpose.videoGeneration,
     'music' ||
     'audio' ||

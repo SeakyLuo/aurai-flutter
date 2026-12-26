@@ -198,7 +198,6 @@ extension PeerConversations on ChatController {
           runId: runId,
           conversationId: conversation.id,
           senderId: senderId,
-          screenAccess: profile.preferences.screenAccess,
         ),
       ),
     );

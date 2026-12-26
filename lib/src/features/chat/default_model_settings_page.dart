@@ -7,6 +7,7 @@ import '../../domain/model_provider.dart';
 import '../../scheduling/task_unsaved_dialog.dart';
 import 'chat_controller.dart';
 import 'model_context_page.dart';
+import '../../providers/model_reasoning_options.dart';
 import 'model_reasoning_field.dart';
 import 'request_adapter_page.dart';
 import 'settings_appearance.dart';
@@ -36,6 +37,9 @@ class _DefaultModelSettingsPageState extends State<DefaultModelSettingsPage> {
   late ModelReasoning _reasoning = _savedReasoning;
   bool _saving = false;
   bool _allowPop = false;
+
+  ReasoningOptions get _choices =>
+      ReasoningOptions.forConfig(_config, providerDefault: true);
 
   ModelConfig get _config =>
       (widget.draft?.config ??
@@ -154,8 +158,8 @@ class _DefaultModelSettingsPageState extends State<DefaultModelSettingsPage> {
                 children: [
                   ListTile(
                     contentPadding: const EdgeInsets.symmetric(horizontal: 8),
-                    title: const Text('思考强度'),
-                    subtitle: Text(_config.reasoning.label),
+                    title: Text(_choices.title),
+                    subtitle: Text(_choices.effective(_config.reasoning).label),
                   ),
                   ListTile(
                     contentPadding: const EdgeInsets.symmetric(horizontal: 8),
@@ -231,9 +235,7 @@ class _DefaultModelSettingsPageState extends State<DefaultModelSettingsPage> {
                     ),
                   ),
                   ModelReasoningField(
-                    service: widget.service,
-                    model: _config.model,
-                    baseUrl: _config.baseUrl,
+                    choices: _choices,
                     value: _reasoning,
                     providerDefault: true,
                     onChanged: _saving

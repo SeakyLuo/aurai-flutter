@@ -46,6 +46,7 @@ abstract final class OpenRouterModels {
             'top_provider',
             'architecture',
             'supported_parameters',
+            'reasoning',
           ])
             key: model[key],
         },

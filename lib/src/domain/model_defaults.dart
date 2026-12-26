@@ -6,7 +6,9 @@ enum ModelPurpose {
   imageGeneration('图片生成模型'),
   videoGeneration('视频生成模型'),
   musicGeneration('音乐生成模型'),
-  speechSynthesis('语音合成模型');
+  speechSynthesis('语音合成模型'),
+  realtimeCall('实时通话模型'),
+  audioInput('原生音频输入');
 
   const ModelPurpose(this.label);
   final String label;

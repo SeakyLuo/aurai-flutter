@@ -16,7 +16,6 @@ import 'sidebar_action_icon.dart';
 import 'asset_library_page.dart';
 import 'file_tool_icon.dart';
 import 'approval_center_page.dart';
-import '../../storage/approval_center_store.dart';
 
 class MePage extends StatelessWidget {
   const MePage({super.key, required this.controller});
@@ -175,9 +174,7 @@ class MePage extends StatelessWidget {
                     context,
                     MaterialPageRoute(
                       builder: (_) => ApprovalCenterPage(
-                        store: ApprovalCenterStore(
-                          controller.htmlStore.database,
-                        ),
+                        store: controller.approvalCenter,
                       ),
                     ),
                   ),

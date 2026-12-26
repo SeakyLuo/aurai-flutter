@@ -136,6 +136,7 @@ Future<void> loadConversationListPreviews(
       htmlTitle: row['kind'] == 'html_game'
           ? text
           : row['share_title'] as String?,
+      voiceCall: metadata?.participation['voiceCall'] as Map?,
       interactiveTitle: card?.title,
       interactiveVote: card?.isVote ?? false,
       attachments: [

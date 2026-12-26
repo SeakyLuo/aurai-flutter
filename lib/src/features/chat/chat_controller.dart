@@ -1,3 +1,5 @@
+import '../../storage/call_transcripts.dart';
+import 'package:flutter/foundation.dart' show ValueListenable;
 import '../../agent/run_task_tool.dart';
 import '../../mcp/mcp_agent_tool.dart';
 import '../../agent/run_subagent_tool.dart';
@@ -30,6 +32,7 @@ import '../../domain/context_summary.dart';
 import '../../domain/live_project_changes.dart';
 import '../../providers/request_adapter_runner.dart';
 import '../../providers/responses_transport.dart';
+import '../../providers/balance_authorization.dart';
 import '../../providers/shared_responses_context.dart';
 import '../../providers/response_message_input.dart';
 import '../../providers/model_image_input.dart';
@@ -254,6 +257,7 @@ part 'conversation_run_failure.dart';
 part 'conversation_run_continuation.dart';
 part 'startup_run_recovery.dart';
 part 'conversation_run_persistence.dart';
+part 'call_messages.dart';
 part 'scheduled_execution.dart';
 part 'message_edit_actions.dart';
 part 'accessibility_request.dart';
@@ -315,6 +319,13 @@ class ChatController extends ChangeNotifier {
   List<MessageFile> get draftFiles => activeConversation.draftFiles;
   Future<void> Function(Map<String, Object?>)? openAppPage;
   Future<void> _modelSettingsWrite = Future<void>.value();
+  ({
+    String conversationId,
+    String messageId,
+    ValueListenable<String> elapsed,
+    ValueChanged<BuildContext> openTranscript,
+  })?
+  activeCall;
   final notificationOpenRequests = ValueNotifier<int>(0);
   Future<String?> takeNotificationConversation() =>
       _platform.takeNotificationConversation();
@@ -438,7 +449,7 @@ class ChatController extends ChangeNotifier {
     removeListener(_drainMessageCallbacks);
     _memory?.removeListener(_onLocalProfileChanged);
     _memory?.dispose();
-    _accessibilityTimer?.cancel();
+    screenAccess.dispose();
     completedReplies.dispose();
     conversationReads.close();
     questionNotifications.dispose();
@@ -500,6 +511,8 @@ class ChatController extends ChangeNotifier {
       _platform.clearLegacyAppState,
     );
     modelSettings = await _platform.loadModelSettings();
+    if (Platform.isAndroid)
+      screenAccess.value = await _platform.getScreenAccess();
     _configureReadOnArrival();
     await ToolCustomizations.initialize(_store.database);
     await _updateBundledWerewolf();
@@ -769,12 +782,5 @@ class ChatController extends ChangeNotifier {
           saveMessages: saveMessages,
         );
 
-  Future<bool> getScreenAccess(String senderId) async =>
-      (await groupStore.loadAi(senderId)).preferences.screenAccess;
-  Future<void> setScreenAccess(String senderId, bool allowed) async {
-    final ai = await groupStore.loadAi(senderId);
-    await saveAi(
-      ai.copyWith(preferences: ai.preferences.copyWith(screenAccess: allowed)),
-    );
-  }
+  late final screenAccess = AppScreenAccess(this);
 }

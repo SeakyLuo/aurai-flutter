@@ -5,20 +5,37 @@ import 'package:just_audio/just_audio.dart';
 
 /// A single speech owner across voice previews and message readouts.
 class SpeechAudioPlayback {
-  SpeechAudioPlayback({required this.onStop});
+  SpeechAudioPlayback({required this.onStop, this.forCall = false})
+    // The recorder owns audio focus throughout a call, including playback.
+    : _player = AudioPlayer(handleAudioSessionActivation: !forCall);
+
+  final bool forCall;
 
   static SpeechAudioPlayback? _active;
   final void Function() onStop;
-  final _player = AudioPlayer();
+  final AudioPlayer _player;
   bool stopped = false;
 
   Future<void> acquire() async {
+    if (identical(_active, this)) return;
     final previous = _active;
     _active = this;
     if (previous != null) await previous.stop();
     if (stopped) return;
     final session = await AudioSession.instance;
-    await session.configure(const AudioSessionConfiguration.speech());
+    await session.configure(
+      forCall
+          ? const AudioSessionConfiguration(
+              avAudioSessionCategory: AVAudioSessionCategory.playAndRecord,
+              avAudioSessionMode: AVAudioSessionMode.voiceChat,
+              androidAudioAttributes: AndroidAudioAttributes(
+                contentType: AndroidAudioContentType.speech,
+                usage: AndroidAudioUsage.voiceCommunication,
+              ),
+              androidAudioFocusGainType: AndroidAudioFocusGainType.gain,
+            )
+          : const AudioSessionConfiguration.speech(),
+    );
   }
 
   Future<void> playFiles(

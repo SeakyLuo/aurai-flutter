@@ -28,6 +28,7 @@ def prepare = tasks.register('prepareTunnel') {
         }
     }
 }
+def ndkRoot = androidComponents.sdkComponents.ndkDirectory
 def nativeLibraries = layout.buildDirectory.dir('tunnel-libs')
 def buildTunnel = tasks.register('buildTunnel', Exec) {
     dependsOn(prepare)
@@ -35,7 +36,7 @@ def buildTunnel = tasks.register('buildTunnel', Exec) {
     outputs.dir(nativeLibraries)
     doFirst {
         def ndkBuild = System.getProperty('os.name').startsWith('Windows') ? 'ndk-build.cmd' : 'ndk-build'
-        commandLine new File(android.ndkDirectory, ndkBuild).absolutePath,
+        commandLine new File(ndkRoot.get().asFile, ndkBuild).absolutePath,
             '-j4', 'NDK_PROJECT_PATH=null',
             "APP_BUILD_SCRIPT=${file('../native/Android.mk').absolutePath}",
             "AURAI_TUNNEL_PATH=${tunnelRoot.get().asFile.absolutePath}",
@@ -45,7 +46,7 @@ def buildTunnel = tasks.register('buildTunnel', Exec) {
             'APP_STL=c++_static'
     }
 }
-android.sourceSets.main.jniLibs.srcDir(nativeLibraries)
+android.sourceSets.main.jniLibs.srcDir(nativeLibraries.get().asFile)
 tasks.configureEach {
     if (name == 'preBuild' || name.startsWith('merge') && name.endsWith('JniLibFolders')) dependsOn(buildTunnel)
 }

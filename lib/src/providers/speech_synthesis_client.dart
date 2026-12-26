@@ -79,7 +79,7 @@ class SpeechSynthesisClient {
       }
     }
     if (!completed || audio.isEmpty) {
-      throw ModelProviderException('语音接口未返回完整音频', detail: encoded);
+      throw ModelProviderException('语音合成接口未返回完整音频', detail: encoded);
     }
     return audio.takeBytes();
   }

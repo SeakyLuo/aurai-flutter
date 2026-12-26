@@ -1,4 +1,6 @@
 import 'profile_navigation.dart';
+import 'camera_call_page.dart';
+import 'settings_appearance.dart';
 import 'pinned_message_split.dart';
 import '../../app/glass_notice.dart';
 import '../../app/ui_action.dart';
@@ -35,6 +37,7 @@ class ConversationMore extends StatefulWidget {
     this.onChanged,
     this.originTaskId,
     this.showProjectAction = false,
+    this.showCall = false,
   });
 
   final ChatController controller;
@@ -43,7 +46,7 @@ class ConversationMore extends StatefulWidget {
   final Widget? child;
   final VoidCallback? onChanged;
   final String? originTaskId;
-  final bool showProjectAction;
+  final bool showProjectAction, showCall;
 
   @override
   State<ConversationMore> createState() => _ConversationMoreState();
@@ -544,20 +547,39 @@ class _ConversationMoreState extends State<ConversationMore> {
           borderRadius: BorderRadius.circular(16),
           child: widget.child!,
         )
-      : GlassSurface(
-          radius: 28,
-          shadowOpacity: .8,
-          child: RoundAction(
-            icon: Icons.more_vert_rounded,
-            label: _conversation.isStored
-                ? (_conversation.isPersonalChat
-                      ? '聊天详情'
-                      : '${_conversation.typeLabel}详情')
-                : '查看资料',
-            onPressed: _saving ? null : _openDetails,
-            onLongPress: _saving || !_conversation.isStored ? null : _openMenu,
+      : widget.showCall
+      ? SettingsGlassActionSurface(
+          child: SizedBox(
+            height: 40,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                RoundAction(
+                  icon: Icons.call,
+                  label: '通话',
+                  iconWidget: const CallGlyph(CallSymbol.phone),
+                  onPressed: () {
+                    FocusManager.instance.primaryFocus?.unfocus();
+                    CameraCallPage.open(context, widget.controller);
+                  },
+                ),
+                const VerticalDivider(width: 1, indent: 10, endIndent: 10),
+                _moreButton(),
+              ],
+            ),
           ),
-        );
+        )
+      : GlassSurface(radius: 28, shadowOpacity: .8, child: _moreButton());
+  Widget _moreButton() => RoundAction(
+    icon: Icons.more_vert_rounded,
+    label: _conversation.isStored
+        ? (_conversation.isPersonalChat
+              ? '聊天详情'
+              : '${_conversation.typeLabel}详情')
+        : '查看资料',
+    onPressed: _saving ? null : _openDetails,
+    onLongPress: _saving || !_conversation.isStored ? null : _openMenu,
+  );
 }
 
 enum _MoreAction {

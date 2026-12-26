@@ -2,8 +2,12 @@ class ProviderBalanceConfig {
   const ProviderBalanceConfig({
     required this.url,
     required this.totalPath,
-    required this.toppedUpPath,
-    required this.grantedPath,
+    this.toppedUpPath = '',
+    this.grantedPath = '',
+    this.separateToken = false,
+    this.accountHeader = '',
+    this.accountPath = '',
+    this.unitsPerCurrency = 1,
     this.itemsPath = '',
     this.availablePath = '',
     this.successPath = '',
@@ -14,6 +18,10 @@ class ProviderBalanceConfig {
     this.topUpUrl = '',
   });
 
+  final bool separateToken;
+  final String accountHeader;
+  final String accountPath;
+  final num unitsPerCurrency;
   final String url;
   final String itemsPath;
   final String availablePath;
@@ -29,6 +37,10 @@ class ProviderBalanceConfig {
 
   Map<String, Object?> toJson() => {
     'url': url,
+    'separateToken': separateToken,
+    'accountHeader': accountHeader,
+    'accountPath': accountPath,
+    'unitsPerCurrency': unitsPerCurrency,
     'itemsPath': itemsPath,
     'availablePath': availablePath,
     'successPath': successPath,
@@ -45,6 +57,10 @@ class ProviderBalanceConfig {
   factory ProviderBalanceConfig.fromJson(Map<String, dynamic> json) =>
       ProviderBalanceConfig(
         url: json['url'] as String,
+        separateToken: json['separateToken'] as bool? ?? false,
+        accountHeader: json['accountHeader'] as String? ?? '',
+        accountPath: json['accountPath'] as String? ?? '',
+        unitsPerCurrency: json['unitsPerCurrency'] as num? ?? 1,
         itemsPath: json['itemsPath'] as String? ?? '',
         availablePath: json['availablePath'] as String? ?? '',
         successPath: json['successPath'] as String? ?? '',
@@ -52,8 +68,8 @@ class ProviderBalanceConfig {
         currencyPath: json['currencyPath'] as String? ?? '',
         currency: json['currency'] as String? ?? '',
         totalPath: json['totalPath'] as String,
-        toppedUpPath: json['toppedUpPath'] as String,
-        grantedPath: json['grantedPath'] as String,
+        toppedUpPath: json['toppedUpPath'] as String? ?? '',
+        grantedPath: json['grantedPath'] as String? ?? '',
         grantedLabel: json['grantedLabel'] as String? ?? '赠金',
         topUpUrl: json['topUpUrl'] as String? ?? '',
       );

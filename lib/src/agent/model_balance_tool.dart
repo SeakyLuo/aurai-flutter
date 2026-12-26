@@ -8,16 +8,19 @@ class GetModelBalanceTool implements AgentTool, RuntimeCapabilityAgentTool {
   final _client = ModelBalanceClient();
 
   @override
-  ToolDefinition get definition => const ToolDefinition(
+  ToolDefinition get definition => ToolDefinition(
     name: 'getModelBalance',
     description:
-        'Query the real remaining account balance using the saved provider credentials and its configured balance API. Providers without a balance configuration return an explicit error. No API key is exposed to the model. Return currency, available total, remaining top-up funds, remaining grants, and observation time. Total already includes grants: do not add them again. Preserve currencies, never infer initial recharge, spending or future call counts from this snapshot. This is account-wide balance, not Aurai-only usage. Query fresh when asked.',
+        'Query the selected provider using its saved credentials. Use provider references from listModelProviders. If authorizationRequired is true, direct the user to connect their account in provider settings. Never request credentials in chat. For monetary balances the total includes grants. Preserve currencies and query fresh when asked.',
     inputSchema: {
       'type': 'object',
       'properties': {
         'provider': {
           'type': 'string',
-          'enum': ['current', 'deepSeek', 'kimi', 'qwen', 'glm', 'openAi'],
+          'enum': [
+            'current',
+            for (final service in settings.profiles.keys) service.name,
+          ],
           'description':
               'current uses the active provider; select a provider to query its saved account even when another model is active.',
         },
@@ -32,15 +35,10 @@ class GetModelBalanceTool implements AgentTool, RuntimeCapabilityAgentTool {
 
   @override
   Future<ToolResult> execute(ToolCall call) async {
-    final service = switch (call.arguments['provider'] as String) {
-      'current' => settings.activeService,
-      'deepSeek' => ModelService.deepSeek,
-      'openAi' => ModelService.openAi,
-      'kimi' => ModelService.kimi,
-      'qwen' => ModelService.qwen,
-      'glm' => ModelService.glm,
-      _ => throw const FormatException('Unknown model provider'),
-    };
+    final provider = call.arguments['provider'] as String;
+    final service = provider == 'current'
+        ? settings.activeService
+        : settings.profiles.keys.firstWhere((s) => s.name == provider);
     try {
       final balance = await _client.load(settings.profile(service));
       return ToolResult(

@@ -1,3 +1,4 @@
+import 'call_transcripts.dart';
 import 'dart:convert';
 
 import 'package:sqflite/sqflite.dart';
@@ -50,6 +51,7 @@ class ConversationWriter {
     bool saveDraft = false,
     bool saveRuntime = false,
     bool saveMessages = true,
+    SavedCall? transcript,
     String? pendingMessageQueue,
     Map<String, List<String>> recipients = const {},
     ({String senderId, bool paused, String? reason})? participation,
@@ -211,6 +213,9 @@ class ConversationWriter {
               'message_id': row['id'],
             }, conflictAlgorithm: ConflictAlgorithm.ignore);
           }
+        }
+        if (transcript != null && !terminalIds.contains(transcript.messageId)) {
+          insertCallTranscript(batch, transcript);
         }
         for (final message in changed) {
           if (message.quickReplyToId == null ||

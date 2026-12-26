@@ -54,11 +54,13 @@ class MainActivity : FlutterActivity() {
     override fun onStart() {
         super.onStart()
         isVisible = true
+        CallProjection.updateWindow()
         AttentionNotifications.visibilityChanged(this)
     }
 
     override fun onStop() {
         isVisible = false
+        CallProjection.updateWindow()
         AttentionNotifications.visibilityChanged(this)
         super.onStop()
     }

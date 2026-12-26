@@ -1,3 +1,6 @@
+import 'balance_amount.dart';
+import 'provider_balance_settings_page.dart';
+import 'chat_controller.dart';
 import '../../app/glass_notice.dart';
 import '../../domain/error_message.dart';
 import 'package:flutter/material.dart';
@@ -12,9 +15,13 @@ class ModelBalanceTile extends StatefulWidget {
   const ModelBalanceTile({
     super.key,
     required this.config,
+    required this.controller,
+    required this.onSettingsChanged,
     this.overview = false,
   });
   final ModelConfig config;
+  final ChatController controller;
+  final VoidCallback onSettingsChanged;
   final bool overview;
 
   @override
@@ -24,7 +31,7 @@ class ModelBalanceTile extends StatefulWidget {
 class _ModelBalanceTileState extends State<ModelBalanceTile>
     with WidgetsBindingObserver {
   final _client = ModelBalanceClient();
-  ModelBalance? _balance;
+  BalanceResult? _balance;
   bool _loading = false;
   bool _opening = false;
   bool _awaitingReturn = false;
@@ -61,7 +68,10 @@ class _ModelBalanceTileState extends State<ModelBalanceTile>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed && _awaitingReturn) {
+    if (state == AppLifecycleState.resumed &&
+        (_awaitingReturn ||
+            (widget.config.usesAccountToken &&
+                ModalRoute.isCurrentOf(context) == true))) {
       _awaitingReturn = false;
       if (!_loading &&
           widget.config.isConfigured &&
@@ -76,11 +86,36 @@ class _ModelBalanceTileState extends State<ModelBalanceTile>
     try {
       final balance = await _client.load(widget.config);
       if (mounted && revision == _revision) setState(() => _balance = balance);
-    } on ModelProviderException catch (error) {
-      if (mounted && revision == _revision)
-        _notice(error.message, kind: ToastKind.error);
+    } on Object catch (error) {
+      if (mounted && revision == _revision) {
+        setState(() => _balance = null);
+        _notice(
+          widget.config.usesAccountToken
+              ? '余额查询失败，请检查网络或重新授权'
+              : error is ModelProviderException
+              ? error.message
+              : errorMessage(error),
+          kind: ToastKind.error,
+        );
+      }
     } finally {
       if (mounted && revision == _revision) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _settings() async {
+    final service = widget.config.service;
+    final changed = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => ProviderBalanceSettingsPage(
+          controller: widget.controller,
+          service: service,
+        ),
+      ),
+    );
+    if (mounted && changed == true && service == widget.config.service) {
+      widget.onSettingsChanged();
     }
   }
 
@@ -117,11 +152,17 @@ class _ModelBalanceTileState extends State<ModelBalanceTile>
   @override
   Widget build(BuildContext context) {
     final balance = _balance;
-    final time = balance?.checkedAt.toLocal();
     final official = ModelBalanceClient.supports(widget.config);
     final canTopUp = widget.config.rechargeUrl.isNotEmpty;
     final colors = Theme.of(context).colorScheme;
-    final value = balance == null || !official
+    final connected = widget.config.usesAccountToken && balance is ModelBalance;
+    final connect =
+        widget.config.usesAccountToken &&
+        !connected &&
+        widget.config.isConfigured;
+    final showDetails = official && balance is ModelBalance;
+    const heading = Text('账户余额');
+    final value = !showDetails
         ? Text(
             !official
                 ? widget.config.rechargeUrl.isEmpty
@@ -129,8 +170,10 @@ class _ModelBalanceTileState extends State<ModelBalanceTile>
                       : '${widget.config.displayName} 官方后台'
                 : _loading
                 ? '正在查询余额…'
+                : connect
+                ? '设置余额查询授权'
                 : widget.config.isConfigured
-                ? '充值余额与${widget.config.balanceConfig!.grantedLabel}'
+                ? '查看账户余额'
                 : '配置密钥后可查看账户余额',
           )
         : Column(
@@ -138,72 +181,70 @@ class _ModelBalanceTileState extends State<ModelBalanceTile>
             children: [
               for (final (index, item) in balance.balances.indexed) ...[
                 if (index > 0) const SizedBox(height: 8),
-                Text(
-                  '${item.currency == 'CNY'
-                      ? '￥'
-                      : item.currency == 'USD'
-                      ? '\$'
-                      : '${item.currency} '}${double.parse(item.total).toStringAsFixed(2)}',
-                  style: TextStyle(
-                    fontSize: widget.overview ? 24 : 34,
-                    fontWeight: FontWeight.w700,
-                    height: 1.2,
-                    color:
-                        widget.overview ||
-                            Theme.of(context).brightness == Brightness.dark
-                        ? colors.onSurface
-                        : Colors.black,
+                BalanceAmount(item),
+                if (item.toppedUp != null || item.granted != null) ...[
+                  Text(
+                    [
+                      if (item.toppedUp != null) '充值余额 ${item.toppedUp}',
+                      if (item.granted != null)
+                        '${widget.config.balanceConfig!.grantedLabel} ${item.granted}',
+                    ].join(' · '),
                   ),
-                ),
-                if (!widget.overview) const SizedBox(height: 6),
-                Text(
-                  '充值余额 ${item.toppedUp} · ${widget.config.balanceConfig!.grantedLabel} ${item.granted}',
-                ),
+                ],
               ],
               if (!balance.available) const Text('当前账户无余额可供调用'),
-              if (!widget.overview) const SizedBox(height: 4),
-              Text(
-                '查询于 ${time!.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}',
-              ),
             ],
           );
     final tile = ListTile(
       minTileHeight: widget.overview ? null : settingsCardHeight,
-      contentPadding: EdgeInsetsDirectional.only(
-        start: widget.overview ? 8 : 18,
-        end: widget.overview ? 8 : 12,
-        top: widget.overview || !official || balance == null ? 0 : 14,
-        bottom: widget.overview || !official || balance == null ? 0 : 14,
-      ),
+      contentPadding: widget.overview
+          ? const EdgeInsets.symmetric(horizontal: 8)
+          : settingsCardPadding,
       shape: widget.overview
           ? const RoundedRectangleBorder(
               borderRadius: BorderRadius.all(Radius.circular(20)),
             )
           : null,
-      onTap: canTopUp && !_opening ? _topUp : null,
+      onTap: connect
+          ? (_loading ? null : _settings)
+          : canTopUp && !_opening
+          ? _topUp
+          : null,
       titleTextStyle: widget.overview
           ? null
           : Theme.of(context).textTheme.bodyMedium?.copyWith(
-              fontSize: 16,
+              fontSize: showDetails ? null : 16,
               color: colors.onSurfaceVariant,
             ),
-      title: widget.overview ? const Text('账户余额') : value,
+      title: widget.overview ? heading : value,
       subtitle: widget.overview ? value : null,
       trailing: _loading || _opening
           ? const SizedBox.square(
               dimension: 20,
               child: CircularProgressIndicator(strokeWidth: 2),
             )
-          : canTopUp
+          : canTopUp || connect
           ? const SettingsIcon(type: SettingsIconType.chevron)
           : null,
     );
     if (widget.overview) return tile;
-    return Material(
-      color: settingsFieldColor(context),
-      borderRadius: BorderRadius.circular(26),
-      clipBehavior: Clip.antiAlias,
-      child: tile,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(18, 8, 18, 12),
+          child: DefaultTextStyle.merge(
+            style: TextStyle(fontSize: 15, color: colors.onSurfaceVariant),
+            child: heading,
+          ),
+        ),
+        Material(
+          color: settingsFieldColor(context),
+          borderRadius: BorderRadius.circular(26),
+          clipBehavior: Clip.antiAlias,
+          child: tile,
+        ),
+      ],
     );
   }
 }

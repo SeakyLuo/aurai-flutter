@@ -1,3 +1,5 @@
+import 'chat_bubble_style.dart';
+import 'call_history.dart';
 import '../../storage/group_message_marks.dart';
 import 'group_favorite_marker.dart';
 import '../../app/ui_action.dart';
@@ -92,6 +94,7 @@ class MessageItem extends StatefulWidget {
     this.showSenderAvatar = true,
     this.onQuote,
     this.onRecall,
+    this.onSummarizeCall,
     this.onInteractiveClick,
     this.onInteractiveRetry,
     this.htmlView,
@@ -129,6 +132,7 @@ class MessageItem extends StatefulWidget {
   })?
   onQuote;
   final Future<void> Function(AgentMessage)? onRecall;
+  final Future<void> Function()? onSummarizeCall;
   final ValueChanged<String>? onOpenQuote;
   final ValueChanged<String>? onOpenMember;
   final Future<void> Function(AgentMessage message, String key)? onQuickReply;
@@ -328,7 +332,7 @@ class _MessageItemState extends State<MessageItem> {
       : MenuPressHighlight(
           keepHighlightWhileOpen: !_bubbleTextSelection,
           onLongPressStart: (_) => _openBubbleMenu(),
-          borderRadius: BorderRadius.circular(22),
+          borderRadius: ChatBubbleStyle.replyRadius,
           child: child,
         );
 
@@ -360,6 +364,7 @@ class _MessageItemState extends State<MessageItem> {
   );
 
   Widget _buildContent(BuildContext context) {
+    final record = message.messageMetadata?.participation['voiceCall'];
     if (message.messageMetadata?.participation['_taskCard'] != null) {
       return TaskCardMessage(
         message: message,
@@ -394,7 +399,7 @@ class _MessageItemState extends State<MessageItem> {
                 ? EdgeInsets.fromLTRB(
                     _ownMessageLeftInset,
                     widget.groupBubble ? 0 : MessageItem.userTopMargin,
-                    widget.groupBubble ? 18 : 16,
+                    widget.groupBubble ? ChatBubbleStyle.ownRight : 16,
                     widget.groupBubble ? 0 : 24,
                   )
                 : widget.groupBubble
@@ -427,6 +432,19 @@ class _MessageItemState extends State<MessageItem> {
       );
     }
     if (message.role == AgentMessageRole.user) {
+      final style = ChatBubbleStyle.text(
+        Theme.of(context),
+        mine: true,
+        compact: widget.groupBubble,
+      );
+      final call = record is Map
+          ? CallHistoryCard(
+              record: record.cast<String, Object?>(),
+              messageId: message.id,
+              style: style,
+              onSummarize: widget.onSummarizeCall,
+            )
+          : null;
       return LayoutBuilder(
         builder: (context, constraints) => Align(
           alignment: Alignment.centerRight,
@@ -439,7 +457,7 @@ class _MessageItemState extends State<MessageItem> {
             margin: EdgeInsets.fromLTRB(
               _ownMessageLeftInset,
               widget.groupBubble ? 0 : MessageItem.userTopMargin,
-              widget.groupBubble ? 18 : 16,
+              widget.groupBubble ? ChatBubbleStyle.ownRight : 16,
               widget.groupBubble ? 0 : 24,
             ),
             child: _withBubbleStatus(
@@ -464,38 +482,27 @@ class _MessageItemState extends State<MessageItem> {
                     MenuPressHighlight(
                       keepHighlightWhileOpen: !_bubbleTextSelection,
                       onLongPressStart: (_) => _openBubbleMenu(),
-                      borderRadius: BorderRadius.circular(26),
+                      borderRadius: ChatBubbleStyle.ownRadius,
                       child: Material(
                         key: _bubbleKey,
-                        color: Theme.of(context).brightness == Brightness.dark
-                            ? const Color(0xff51406c)
-                            : GlobalUI.userMessageBackground,
-                        borderRadius: BorderRadius.circular(26),
+                        color: ChatBubbleStyle.ownBackground(Theme.of(context)),
+                        borderRadius: ChatBubbleStyle.ownRadius,
                         clipBehavior: Clip.antiAlias,
                         child: InkWell(
-                          borderRadius: BorderRadius.circular(26),
+                          onTap: call == null ? null : () => call.open(context),
+                          borderRadius: ChatBubbleStyle.ownRadius,
                           child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 20,
-                              vertical: 14,
-                            ),
+                            padding: ChatBubbleStyle.ownPadding,
                             child: _previewContent(
-                              GroupMentionText(
-                                text: message.text,
-                                members: widget.groupBubble
-                                    ? widget.mentionMembers
-                                    : const {},
-                                onOpen: widget.onOpenMember,
-                                style: TextStyle(
-                                  color:
-                                      Theme.of(context).brightness ==
-                                          Brightness.dark
-                                      ? const Color(0xffeee8f7)
-                                      : const Color(0xff352b43),
-                                  fontSize: widget.groupBubble ? 15 : 16,
-                                  height: widget.groupBubble ? 1.4 : 1.55,
-                                ),
-                              ),
+                              call ??
+                                  GroupMentionText(
+                                    text: message.text,
+                                    members: widget.groupBubble
+                                        ? widget.mentionMembers
+                                        : const {},
+                                    onOpen: widget.onOpenMember,
+                                    style: style,
+                                  ),
                             ),
                           ),
                         ),
@@ -510,13 +517,17 @@ class _MessageItemState extends State<MessageItem> {
       );
     }
     final page = InteractivePageScope.of(context);
-    final body = TextStyle(
-      color: message.isReasoning
-          ? Theme.of(context).colorScheme.onSurfaceVariant
-          : Theme.of(context).colorScheme.onSurface,
-      fontSize: widget.groupBubble || message.isReasoning ? 15 : 16,
-      height: widget.groupBubble ? 1.4 : 1.65,
-    );
+    final body = message.isReasoning
+        ? TextStyle(
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+            fontSize: 15,
+            height: widget.groupBubble ? 1.4 : 1.65,
+          )
+        : ChatBubbleStyle.text(
+            Theme.of(context),
+            mine: false,
+            compact: widget.groupBubble,
+          );
     final availableSources = {
       ...widget.availableSources,
       ...webSourcesFromActivities(message.taskSummary?.activities ?? const []),
@@ -690,20 +701,17 @@ class _MessageItemState extends State<MessageItem> {
           MenuPressHighlight(
             keepHighlightWhileOpen: !_bubbleTextSelection,
             onLongPressStart: (_) => _openBubbleMenu(),
-            borderRadius: BorderRadius.circular(22),
+            borderRadius: ChatBubbleStyle.replyRadius,
             child: Material(
               key: _bubbleKey,
               color: GlobalUI.messageBackground(Theme.of(context)),
-              borderRadius: BorderRadius.circular(22),
+              borderRadius: ChatBubbleStyle.replyRadius,
               clipBehavior: Clip.antiAlias,
               child: InkWell(
-                borderRadius: BorderRadius.circular(22),
+                borderRadius: ChatBubbleStyle.replyRadius,
                 onTap: message.interactive != null ? widget.onLocate : null,
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 12,
-                  ),
+                  padding: ChatBubbleStyle.replyPadding,
                   child: _previewContent(content),
                 ),
               ),
