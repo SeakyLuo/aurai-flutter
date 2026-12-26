@@ -93,6 +93,20 @@ extension CallMessages on ChatController {
     AgentMessage message,
     ModelConfig account, {
     List<Map<String, Object?>>? captured,
+  }) => _generateCallSummary(
+    origin.id,
+    message,
+    account,
+    origin: origin,
+    captured: captured,
+  );
+
+  Future<void> _generateCallSummary(
+    String conversationId,
+    AgentMessage message,
+    ModelConfig account, {
+    Conversation? origin,
+    List<Map<String, Object?>>? captured,
   }) async {
     final card = message.messageMetadata!;
     final record = card.participation['voiceCall'] as Map;
@@ -112,22 +126,27 @@ extension CallMessages on ChatController {
           ...card.toJson(includeParticipants: true),
           'participation': {
             ...card.participation,
-            'voiceCall': {...record, 'summary': summary},
+            'voiceCall': {...record, 'summary': summary}
+              ..remove('pendingSummaryFor'),
           },
         }),
       );
-      final row = messageRow(origin.id, updated);
+      final row = messageRow(conversationId, updated);
       await _store.writer.mutate(() async {
         final changed = await _store.database.update(
           'messages',
           {'text': updated.text, 'interactive_json': row['interactive_json']},
           where: 'conversation_id = ? AND id = ? AND text = ? AND kind != ?',
-          whereArgs: [origin.id, message.id, message.text, 'system'],
+          whereArgs: [conversationId, message.id, message.text, 'system'],
         );
         if (changed == 0) return;
         _store.writer.remember([updated]);
-        for (final target in {origin, _viewConversation, ..._conversations}) {
-          if (target.id != origin.id) continue;
+        for (final target in {
+          if (origin != null) origin,
+          _viewConversation,
+          ..._conversations,
+        }) {
+          if (target.id != conversationId) continue;
           final index = target.messages.indexWhere((m) => m.id == message.id);
           if (index >= 0) target.messages[index] = updated;
         }
@@ -136,5 +155,78 @@ extension CallMessages on ChatController {
     } finally {
       summarizing.value = {...summarizing.value}..remove(message.id);
     }
+  }
+
+  Future<void> _recoverCallSummaries() async {
+    final db = _store.database;
+    final rows = await db.query(
+      'messages',
+      columns: [
+        'id',
+        'conversation_id',
+        'created_at',
+        'text',
+        'interactive_json',
+      ],
+      where: r"""
+        id IN (SELECT message_id FROM call_transcripts WHERE position = 0)
+        AND json_extract(interactive_json, '$.participation.voiceCall.pendingSummaryFor') IS NOT NULL
+      """,
+      orderBy: 'created_at DESC',
+      limit: 4,
+    );
+    if (rows.isEmpty || _callbacksDisposed) return;
+    final jobs = rows.map((row) {
+      final card = InteractiveMessage.fromJson(
+        jsonDecode(row['interactive_json'] as String) as Map<String, dynamic>,
+      );
+      final record = card.participation['voiceCall'] as Map;
+      return (
+        contact: record['pendingSummaryFor'] as String,
+        conversation: row['conversation_id'] as String,
+        message: AgentMessage(
+          id: row['id'] as String,
+          role: AgentMessageRole.user,
+          senderId: MessageSender.localUser.id,
+          sender: MessageSender.localUser,
+          text: row['text'] as String,
+          markdown: false,
+          createdAt: DateTime.fromMicrosecondsSinceEpoch(
+            row['created_at'] as int,
+          ),
+          interactive: card,
+        ),
+      );
+    }).toList();
+    final (contacts, transcript) = await (
+      groupStore.selectedContacts(
+        jobs.map((job) => job.contact).toSet().toList(),
+      ),
+      db.query(
+        'call_transcripts',
+        columns: ['message_id', 'mine', 'text'],
+        where: 'message_id IN (SELECT value FROM json_each(?))',
+        whereArgs: [jsonEncode(jobs.map((job) => job.message.id).toList())],
+        orderBy: 'message_id, position',
+      ),
+    ).wait;
+    if (_callbacksDisposed) return;
+    final profiles = {for (final ai in contacts) ai.sender.id: ai};
+    await Future.wait(
+      jobs.map((job) async {
+        final ai = profiles[job.contact];
+        if (ai == null) return;
+        await _generateCallSummary(
+          job.conversation,
+          job.message,
+          aiConfig(ai),
+          captured: [
+            for (final line in transcript)
+              if (line['message_id'] == job.message.id)
+                {'mine': line['mine'] == 1, 'text': line['text']},
+          ],
+        );
+      }),
+    );
   }
 }

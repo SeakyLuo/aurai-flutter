@@ -66,6 +66,7 @@ abstract class CallSession {
   bool closed = false;
   int turn = 0;
   CallTiger? tiger;
+  late final String Function(Map) setTigerScene;
   CallPhone? phone;
   late final Future<({bool changed, String message})> Function(double, bool)
   adjustCamera;
@@ -73,7 +74,7 @@ abstract class CallSession {
   List<Map<String, Object?>> get availableTools => [
     ...tools,
     if (phone != null) CallPhone.tool,
-    if (tiger != null) CallTiger.tool,
+    if (tiger != null) ...[CallTiger.tool, CallTiger.sceneTool],
   ];
   static const tools = <Map<String, Object?>>[
     {
@@ -206,6 +207,9 @@ abstract class CallSession {
           action['call_id'] as String,
           phoneTicket ?? -1,
         );
+      case 'tiger_scene':
+        if (closed || id != turn) return null;
+        result = tiger == null ? '当前头像不支持同框' : setTigerScene(args);
       case 'tiger_expression':
         if (closed || id != turn) return null;
         result = tiger?.choose(args) ?? '当前头像不支持表情';

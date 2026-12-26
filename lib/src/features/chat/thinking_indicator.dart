@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-class ThinkingIndicator extends StatefulWidget {
+class ThinkingIndicator extends StatelessWidget {
   const ThinkingIndicator({
     super.key,
     required this.label,
@@ -21,10 +21,71 @@ class ThinkingIndicator extends StatefulWidget {
   final double fontSize;
 
   @override
-  State<ThinkingIndicator> createState() => _ThinkingIndicatorState();
+  Widget build(BuildContext context) => Align(
+    alignment: Alignment.centerLeft,
+    child: TextShimmer(
+      animate: animate,
+      base: Theme.of(context).colorScheme.onSurfaceVariant,
+      highlight: Theme.of(context).brightness == Brightness.dark
+          ? const Color(0xfff0eafc)
+          : const Color(0xffc9c6d1),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (leading != null) ...[leading!, const SizedBox(width: 8)],
+          Flexible(
+            child: Text.rich(
+              TextSpan(
+                text: label,
+                children: [
+                  if (detail != null)
+                    TextSpan(
+                      text: '  ${detail}',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w400,
+                        color: Theme.of(
+                          context,
+                        ).colorScheme.onSurfaceVariant.withValues(alpha: .72),
+                      ),
+                    ),
+                ],
+              ),
+              textWidthBasis: TextWidthBasis.longestLine,
+              maxLines: singleLine ? 1 : null,
+              overflow: singleLine ? TextOverflow.ellipsis : null,
+              style: Theme.of(context).textTheme.bodyMedium!.copyWith(
+                inherit: false,
+                fontSize: fontSize,
+                height: 1.5,
+                fontWeight: FontWeight.w500,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+          if (suffix != null) suffix!,
+        ],
+      ),
+    ),
+  );
 }
 
-class _ThinkingIndicatorState extends State<ThinkingIndicator>
+class TextShimmer extends StatefulWidget {
+  const TextShimmer({
+    super.key,
+    required this.child,
+    required this.base,
+    required this.highlight,
+    this.animate = true,
+  });
+  final Widget child;
+  final Color base, highlight;
+  final bool animate;
+
+  @override
+  State<TextShimmer> createState() => _TextShimmerState();
+}
+
+class _TextShimmerState extends State<TextShimmer>
     with SingleTickerProviderStateMixin {
   late final _animation = AnimationController(
     vsync: this,
@@ -38,7 +99,7 @@ class _ThinkingIndicatorState extends State<ThinkingIndicator>
   }
 
   @override
-  void didUpdateWidget(ThinkingIndicator oldWidget) {
+  void didUpdateWidget(TextShimmer oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.animate != widget.animate) _updateAnimation();
   }
@@ -59,76 +120,28 @@ class _ThinkingIndicatorState extends State<ThinkingIndicator>
   }
 
   @override
-  Widget build(BuildContext context) => Align(
-    alignment: Alignment.centerLeft,
-    child: RepaintBoundary(
-      child: AnimatedBuilder(
-        animation: _animation,
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (widget.leading != null) ...[
-              widget.leading!,
-              const SizedBox(width: 8),
-            ],
-            Flexible(
-              child: Text.rich(
-                TextSpan(
-                  text: widget.label,
-                  children: [
-                    if (widget.detail != null)
-                      TextSpan(
-                        text: '  ${widget.detail}',
-                        style: TextStyle(
-                          fontWeight: FontWeight.w400,
-                          color: Theme.of(
-                            context,
-                          ).colorScheme.onSurfaceVariant.withValues(alpha: .72),
-                        ),
-                      ),
-                  ],
-                ),
-                textWidthBasis: TextWidthBasis.longestLine,
-                maxLines: widget.singleLine ? 1 : null,
-                overflow: widget.singleLine ? TextOverflow.ellipsis : null,
-                style: Theme.of(context).textTheme.bodyMedium!.copyWith(
-                  inherit: false,
-                  fontSize: widget.fontSize,
-                  height: 1.5,
-                  fontWeight: FontWeight.w500,
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
-              ),
+  Widget build(BuildContext context) => RepaintBoundary(
+    child: AnimatedBuilder(
+      animation: _animation,
+      child: widget.child,
+      builder: (context, child) =>
+          !widget.animate || MediaQuery.disableAnimationsOf(context)
+          ? child!
+          : ShaderMask(
+              blendMode: BlendMode.srcIn,
+              shaderCallback: (bounds) {
+                final bandWidth = bounds.width * .35;
+                final left =
+                    (bounds.width + bandWidth) * _animation.value - bandWidth;
+                return LinearGradient(
+                  colors: [widget.base, widget.highlight, widget.base],
+                  stops: const [0, .5, 1],
+                ).createShader(
+                  Rect.fromLTWH(left, bounds.top, bandWidth, bounds.height),
+                );
+              },
+              child: child,
             ),
-            if (widget.suffix != null) widget.suffix!,
-          ],
-        ),
-        builder: (context, child) =>
-            !widget.animate || MediaQuery.disableAnimationsOf(context)
-            ? child!
-            : ShaderMask(
-                blendMode: BlendMode.srcIn,
-                shaderCallback: (bounds) {
-                  final bandWidth = bounds.width * .35;
-                  final left =
-                      (bounds.width + bandWidth) * _animation.value - bandWidth;
-                  final base = Theme.of(context).colorScheme.onSurfaceVariant;
-                  return LinearGradient(
-                    colors: [
-                      base,
-                      Theme.of(context).brightness == Brightness.dark
-                          ? const Color(0xfff0eafc)
-                          : const Color(0xffc9c6d1),
-                      base,
-                    ],
-                    stops: const [0, .5, 1],
-                  ).createShader(
-                    Rect.fromLTWH(left, bounds.top, bandWidth, bounds.height),
-                  );
-                },
-                child: child,
-              ),
-      ),
     ),
   );
 }

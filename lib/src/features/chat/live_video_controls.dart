@@ -51,7 +51,7 @@ extension _LiveVideoControls on _CallState {
     if (started == null || switching) return;
     final off = screen ? sharing : renderer != null && !flip;
     final front = flip && !frontLens;
-    change(closeLens);
+    change(() => closeLens(flip: flip));
     if (off) return;
     final token = version;
     change(() => switching = true);

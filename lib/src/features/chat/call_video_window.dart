@@ -1,6 +1,66 @@
 part of 'camera_call_page.dart';
 
+class _TigerScene {
+  const _TigerScene({
+    this.mode = 'window',
+    this.x = .85,
+    this.y = .72,
+    this.size = .36,
+    this.opacity = 1,
+  });
+  final String mode;
+  final double x, y, size, opacity;
+}
+
 extension _CallVideoWindow on _CallState {
+  String setTigerScene(Map args) {
+    if (!videoActive || sharing || switching) return '请在摄像头预览开启后使用同框，不能操作屏幕共享。';
+    final mode = args['mode'];
+    if (mode != 'window' && mode != 'hidden' && mode != 'together')
+      return '请选择同框、隐藏或独立窗口';
+    for (final key in ['x', 'y', 'size', 'opacity']) {
+      if (!args.containsKey(key)) continue;
+      final value = args[key];
+      final min = key == 'size'
+          ? .12
+          : key == 'opacity'
+          ? .1
+          : 0;
+      if (value is! num || value < min || value > 1)
+        return '$key 必须在 $min 到 1 之间';
+    }
+    final old = tigerScene;
+    double read(String key, double current) =>
+        (args[key] as num?)?.toDouble() ?? current;
+    change(() {
+      aiMain = false;
+      tigerScene = _TigerScene(
+        mode: mode as String,
+        x: read('x', old.x),
+        y: read('y', old.y),
+        size: read('size', old.size),
+        opacity: read('opacity', old.opacity),
+      );
+    });
+    if (mode == 'together') {
+      board.placeTiger(
+        call!.tiger!,
+        (
+          x: tigerScene.x,
+          y: tigerScene.y,
+          size: tigerScene.size,
+          opacity: tigerScene.opacity,
+        ),
+        animate: !MediaQuery.disableAnimationsOf(context),
+        previewAspect: () =>
+            small ? paperSize.aspectRatio : viewport.aspectRatio,
+      );
+    } else {
+      board.hideTiger();
+    }
+    return '摄像头合成画布已更新：$mode，x=${tigerScene.x}，y=${tigerScene.y}，size=${tigerScene.size}，opacity=${tigerScene.opacity}';
+  }
+
   Rect windowBounds(BuildContext context) {
     final safe = MediaQuery.paddingOf(context);
     final keyboard = MediaQuery.viewInsetsOf(context);
@@ -45,6 +105,14 @@ extension _CallVideoWindow on _CallState {
   }
 
   Widget videoWindow(Rect rect, Rect bounds, double t, Widget controls) {
+    final tiger = call?.tiger;
+    final showAi = aiMain && tiger != null;
+    final side = (rect.shortestSide * .31).clamp(0.0, 116.0);
+    final padding = MediaQuery.paddingOf(context);
+    Widget cameraFeed() => Stack(
+      fit: StackFit.expand,
+      children: [videoPreview(), if (drawLocalCanvas) CallCanvasLayer(board)],
+    );
     final fade = const Interval(.55, 1).transform(t);
     return Positioned.fromRect(
       rect: rect,
@@ -58,36 +126,18 @@ extension _CallVideoWindow on _CallState {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            if (videoActive)
-              videoPreview()
-            else ...[
+            if (!videoActive) ...[
               voiceBackground(ui.lerpDouble(44, 14, t)!),
               if (fade > 0) Opacity(opacity: fade, child: voicePreview()),
-            ],
-            if (videoActive && t == 1 && drawLocalCanvas)
-              CallCanvasLayer(board),
-            if (videoActive)
-              if (call?.tiger case final tiger?)
-                Positioned(
-                  top: ui.lerpDouble(
-                    MediaQuery.paddingOf(context).top + 76,
-                    6,
-                    t,
-                  ),
-                  left: ui.lerpDouble(
-                    MediaQuery.paddingOf(context).left + 16,
-                    6,
-                    t,
-                  ),
-                  child: IgnorePointer(
-                    child: TigerPortrait(
-                      tiger: tiger,
-                      color: contact.sender.avatarColor,
-                      size: (rect.shortestSide * .31).clamp(0.0, 116.0),
-                      window: true,
-                    ),
-                  ),
-                ),
+            ] else if (showAi)
+              TigerPortrait(
+                tiger: tiger,
+                color: contact.sender.avatarColor,
+                size: rect.shortestSide,
+                fullscreen: true,
+              )
+            else
+              cameraFeed(),
             if (t < 1)
               IgnorePointer(
                 ignoring: small,
@@ -99,6 +149,37 @@ extension _CallVideoWindow on _CallState {
                     minHeight: viewport.height,
                     maxHeight: viewport.height,
                     child: controls,
+                  ),
+                ),
+              ),
+            if (videoActive && tiger != null && tigerScene.mode == 'window')
+              Positioned(
+                top: ui.lerpDouble(padding.top + 76, 6, t),
+                left: ui.lerpDouble(padding.left + 16, 6, t),
+                width: side,
+                height: side,
+                child: Semantics(
+                  button: true,
+                  label: showAi ? '放大摄像头画面' : '放大 AI 画面',
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: small
+                        ? null
+                        : () {
+                            change(() => aiMain = !aiMain);
+                            if (windowActions) scheduleWindowHide();
+                          },
+                    child: showAi
+                        ? ClipRRect(
+                            borderRadius: BorderRadius.circular(side * .18),
+                            child: cameraFeed(),
+                          )
+                        : TigerPortrait(
+                            tiger: tiger,
+                            color: contact.sender.avatarColor,
+                            size: side,
+                            window: true,
+                          ),
                   ),
                 ),
               ),

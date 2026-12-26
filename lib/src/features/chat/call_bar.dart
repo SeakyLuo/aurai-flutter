@@ -11,6 +11,26 @@ extension _CallBar on _CallState {
     );
   }
 
+  Widget callStatus(double size, {bool mini = false}) {
+    final text = Text(
+      started == null ? '正在呼叫…' : elapsed,
+      style: TextStyle(
+        color: Colors.white,
+        fontSize: size,
+        fontWeight: FontWeight.w600,
+        height: mini ? 1.25 : null,
+        fontFeatures: const [ui.FontFeature.tabularFigures()],
+      ),
+      textScaler: mini ? TextScaler.noScaling : null,
+    );
+    if (started != null) return text;
+    return TextShimmer(
+      base: Colors.white54,
+      highlight: Colors.white,
+      child: text,
+    );
+  }
+
   Widget voicePreview() => FittedBox(
     fit: BoxFit.contain,
     child: SizedBox(
@@ -26,15 +46,7 @@ extension _CallBar on _CallState {
           children: [
             callPortrait(52),
             const SizedBox(height: 8),
-            Text(
-              started == null ? '正在呼叫…' : elapsed,
-              style: const TextStyle(
-                fontSize: 16,
-                height: 1.25,
-                fontFeatures: [ui.FontFeature.tabularFigures()],
-              ),
-              textScaler: TextScaler.noScaling,
-            ),
+            callStatus(16, mini: true),
           ],
         ),
       ),
@@ -124,14 +136,7 @@ extension _CallBar on _CallState {
             ),
             SizedBox(height: compact || video ? 4 : 42),
             controlFade(
-              Text(
-                started == null ? '正在呼叫…' : elapsed,
-                style: TextStyle(
-                  fontSize: compact || video ? 16 : 24,
-                  fontWeight: FontWeight.w600,
-                  fontFeatures: const [ui.FontFeature.tabularFigures()],
-                ),
-              ),
+              callStatus(compact || video ? 16 : 24),
               persistent: !video,
             ),
             const Spacer(),

@@ -1,6 +1,19 @@
 part of 'chat_controller.dart';
 
 extension StartupRunRecovery on ChatController {
+  Future<void> _resumeCallSummaries() async {
+    try {
+      await _recoverCallSummaries();
+    } on Object catch (error, stack) {
+      developer.log(
+        'Call summary recovery failed',
+        error: error,
+        stackTrace: stack,
+      );
+      if (!_callbacksDisposed) programErrors.value = errorMessage(error);
+    }
+  }
+
   void _startRunRecovery() {
     final byConversation = <String, List<Map<String, Object?>>>{};
     for (final run in _store.startupRuns) {

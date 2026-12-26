@@ -16,6 +16,7 @@ class VisionCall extends CallSession {
     super.hangUp,
   );
   late final String _persona;
+  String? transcriptionModel;
   int otherRounds = 0;
 
   bool responding = false, speaking = false, pendingText = false;
@@ -140,7 +141,8 @@ class VisionCall extends CallSession {
             'instructions': instructions(persona),
             'audio': {
               'input': {
-                'transcription': {'model': 'gpt-4o-mini-transcribe'},
+                if (transcriptionModel != null)
+                  'transcription': {'model': transcriptionModel},
                 'turn_detection': {
                   'type': 'server_vad',
                   'create_response': false,

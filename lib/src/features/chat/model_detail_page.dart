@@ -1,3 +1,6 @@
+import '../../app/ui_action.dart';
+import 'parallel_voice_setting.dart';
+import 'choice_sheet.dart';
 import 'app_bottom_sheet.dart';
 import 'provider_settings_draft.dart';
 import 'package:flutter/material.dart';
@@ -8,6 +11,7 @@ import '../../domain/model_provider.dart';
 import '../../providers/model_context_limits.dart';
 import '../../providers/model_purpose_catalog.dart';
 import 'chat_controller.dart';
+import 'conversation_menu_icon.dart';
 import 'model_context_page.dart';
 import '../../providers/model_reasoning_options.dart';
 import 'model_reasoning_field.dart';
@@ -45,6 +49,78 @@ class _ModelDetailPageState extends State<ModelDetailPage> {
   late ModelReasoning _initialReasoning =
       _config.details?.modelReasoning[widget.model] ?? ModelReasoning.inherit;
   late ModelReasoning _reasoning = _initialReasoning;
+  DefaultModelSelection? _initialHelper, _helper;
+  bool _helperLoaded = false;
+  ModelConfig get _model => _config.copyWith(model: widget.model);
+  bool get _showHelper =>
+      supportsCallHelper(_model) &&
+      (_purposes.contains(ModelPurpose.audioInput) ||
+          _purposes.contains(ModelPurpose.realtimeCall) ||
+          requiresCallHelper(_model));
+
+  bool get _native => usesNativeAudio(_model, widget.model);
+  bool get _live =>
+      _helper?.service == _model.service &&
+      isLiveModel(_model.apiModelFor(_helper!.model));
+  String get _helperTitle => _native ? '通话方式' : callHelperLabel(_model);
+  String get _helperDescription {
+    if (!_native)
+      return _helper?.name ?? (requiresCallHelper(_model) ? '请选择模型' : '未设置');
+    if (_helper == null) return '原声分段 · 停顿后发送';
+    if (directLiveSelection(_model, _helper)) return '实时双向 · 当前模型直连（实验）';
+    return "${_live ? '实时双向' : '实时转录'} · ${_helper!.name}";
+  }
+
+  Future<void> _pickHelper() async {
+    var live = false;
+    if (_native) {
+      final mode = await showChoiceSheet<String>(
+        context,
+        title: '通话方式',
+        allowSearch: false,
+        selected: _helper == null
+            ? 'native'
+            : directLiveSelection(_model, _helper)
+            ? 'direct'
+            : _live
+            ? 'live'
+            : 'asr',
+        choices: [
+          (value: 'native', label: '原声分段 · 停顿后发送'),
+          (value: 'direct', label: '实时双向 · 当前模型直连（实验）'),
+          (value: 'live', label: '实时双向 · 另选 Live 模型'),
+          if (usesStreamingRecognizer(_model))
+            (value: 'asr', label: '实时转录 · 仅发送文字给通话模型'),
+        ],
+      );
+      if (!mounted || mode == null) return;
+      if (mode == 'native') {
+        setState(() => _helper = null);
+        return;
+      }
+      if (mode == 'direct') {
+        setState(
+          () => _helper = DefaultModelSelection(
+            service: _model.service,
+            model: widget.model,
+            name: _model.displayModel(widget.model),
+          ),
+        );
+        return;
+      }
+      live = mode == 'live';
+    }
+    final choice = await chooseCallHelper(
+      context,
+      widget.controller,
+      _model,
+      _helper,
+      live: live,
+    );
+    if (mounted && choice != null) setState(() => _helper = choice);
+  }
+
+  late bool _readOnly = widget.readOnly;
   bool _saving = false;
   bool _allowPop = false;
   late final TextEditingController _apiName, _displayName;
@@ -57,6 +133,19 @@ class _ModelDetailPageState extends State<ModelDetailPage> {
     _initialDisplayName = _config.displayModel(widget.model);
     _apiName = TextEditingController(text: _initialApiName);
     _displayName = TextEditingController(text: _initialDisplayName);
+    if (supportsCallHelper(_model)) {
+      runUiAction(context, () async {
+        final edits = widget.draft?.callHelperEdits;
+        final value = edits != null && edits.containsKey(widget.model)
+            ? edits[widget.model]
+            : await callHelperSelection(_model);
+        if (mounted)
+          setState(() {
+            _initialHelper = _helper = value;
+            _helperLoaded = true;
+          });
+      });
+    }
   }
 
   @override
@@ -70,6 +159,7 @@ class _ModelDetailPageState extends State<ModelDetailPage> {
       !_purposes.containsAll(_initialPurposes) ||
       !_initialPurposes.containsAll(_purposes) ||
       _reasoning != _initialReasoning ||
+      (_showHelper && _helper != _initialHelper) ||
       _apiName.text.trim() != _initialApiName ||
       _displayName.text.trim() != _initialDisplayName;
 
@@ -173,8 +263,17 @@ class _ModelDetailPageState extends State<ModelDetailPage> {
         ),
         defaultService: widget.controller.modelSettings.activeService,
       );
+      if (_showHelper && _helper != _initialHelper) {
+        final draft = widget.draft;
+        if (draft == null) {
+          await saveCallHelper(_model, _helper);
+        } else {
+          draft.callHelperEdits[widget.model] = _helper;
+        }
+      }
       if (mounted) {
         setState(() {
+          _initialHelper = _helper;
           _initialPurposes = {..._purposes};
           _initialReasoning = _reasoning;
           _allowPop = true;
@@ -217,7 +316,7 @@ class _ModelDetailPageState extends State<ModelDetailPage> {
           service: widget.service,
           draft: widget.draft,
           initialModel: widget.model,
-          readOnly: widget.readOnly,
+          readOnly: _readOnly,
         ),
       ),
     );
@@ -234,7 +333,7 @@ class _ModelDetailPageState extends State<ModelDetailPage> {
           draft: widget.draft,
           initialModel: widget.model,
           fixedModel: true,
-          readOnly: widget.readOnly,
+          readOnly: _readOnly,
         ),
       ),
     );
@@ -378,12 +477,23 @@ class _ModelDetailPageState extends State<ModelDetailPage> {
     final limits = ModelContextLimits.previewForConfig(
       _config.copyWith(model: widget.model),
     );
-    if (widget.readOnly) {
+    if (_readOnly) {
       return Scaffold(
         extendBodyBehindAppBar: true,
         appBar: SettingsAppBar(
           title: _config.displayModel(widget.model),
           onBack: () => Navigator.pop(context),
+          actions: [
+            SettingsGlassAction(
+              label: '编辑',
+              icon: Icons.edit_outlined,
+              iconWidget: ConversationMenuIcon(
+                type: ConversationMenuIconType.rename,
+                color: Theme.of(context).colorScheme.onSurface,
+              ),
+              onPressed: () => setState(() => _readOnly = false),
+            ),
+          ],
         ),
         body: SettingsPageBody(
           child: Center(
@@ -417,6 +527,12 @@ class _ModelDetailPageState extends State<ModelDetailPage> {
                                 .join(' · '),
                     ),
                   ),
+                  if (_showHelper && _helperLoaded)
+                    ListTile(
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+                      title: Text(_helperTitle),
+                      subtitle: Text(_helperDescription),
+                    ),
                   if (_purposes.contains(ModelPurpose.text)) ...[
                     if (_choices.values.isNotEmpty)
                       ListTile(
@@ -529,6 +645,39 @@ class _ModelDetailPageState extends State<ModelDetailPage> {
                       onTap: _saving ? null : _pickPurposes,
                     ),
                   ),
+                  if (_showHelper && _helperLoaded) ...[
+                    const SizedBox(height: 24),
+                    _label(_helperTitle),
+                    Material(
+                      color: settingsFieldColor(context),
+                      borderRadius: BorderRadius.circular(24),
+                      clipBehavior: Clip.antiAlias,
+                      child: ListTile(
+                        minTileHeight: settingsCardHeight,
+                        contentPadding: settingsCardPadding,
+                        title: Text(_helperDescription),
+                        trailing:
+                            !_native &&
+                                _helper != null &&
+                                !requiresCallHelper(_model)
+                            ? IconButton(
+                                tooltip: '恢复原生音频输入',
+                                icon: const SettingsIcon(
+                                  type: SettingsIconType.remove,
+                                ),
+                                onPressed: _saving
+                                    ? null
+                                    : () => setState(() => _helper = null),
+                              )
+                            : const SettingsIcon(
+                                type: SettingsIconType.chevronDown,
+                              ),
+                        onTap: _saving
+                            ? null
+                            : () => runUiAction(context, _pickHelper),
+                      ),
+                    ),
+                  ],
                   if (_purposes.contains(ModelPurpose.text)) ...[
                     ModelReasoningField(
                       choices: _choices,

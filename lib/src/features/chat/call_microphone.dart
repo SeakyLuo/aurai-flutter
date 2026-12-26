@@ -7,9 +7,15 @@ import 'package:record/record.dart';
 
 class MicrophonePermissionDenied implements Exception {}
 
-/// 16 kHz, signed little-endian PCM, one channel. Keep 240 ms before onset.
+/// 16 kHz or 24 kHz, signed little-endian PCM, one channel. Keep 240 ms before onset.
 class CallMicrophone {
-  CallMicrophone(this.onStart, this.onSpeech, this.failure);
+  CallMicrophone(
+    this.onStart,
+    this.onSpeech,
+    this.failure, {
+    required this.sampleRate,
+  });
+  final int sampleRate;
   final void Function() onStart;
   final void Function(Uint8List) onSpeech;
   final void Function(Object) failure;
@@ -18,8 +24,8 @@ class CallMicrophone {
   StreamSubscription<Uint8List>? _stream;
   final _lead = Queue<Uint8List>();
   final _speech = BytesBuilder(copy: false);
-  static const _size = 640;
-  final _block = Uint8List(_size);
+  late final int _size = sampleRate ~/ 50 * 2;
+  late final _block = Uint8List(_size);
   int _used = 0, _hot = 0, _quiet = 0;
   double _floor = 90;
   bool _muted = false, _closed = false, playing = false;
@@ -29,16 +35,16 @@ class CallMicrophone {
     if (!await _recorder.hasPermission()) throw MicrophonePermissionDenied();
     if (_closed) return;
     final stream = await _recorder.startStream(
-      const RecordConfig(
+      RecordConfig(
         encoder: AudioEncoder.pcm16bits,
-        sampleRate: 16000,
+        sampleRate: sampleRate,
         numChannels: 1,
         noiseSuppress: true,
         echoCancel: true,
-        streamBufferSize: 1280,
+        streamBufferSize: _size * 2,
         audioRouteChange: AudioRouteChangeMode.follow,
         audioInterruption: AudioInterruptionMode.pauseResume,
-        androidConfig: AndroidRecordConfig(
+        androidConfig: const AndroidRecordConfig(
           audioSource: AndroidAudioSource.voiceCommunication,
           audioManagerMode: AudioManagerMode.modeInCommunication,
         ),
@@ -78,7 +84,7 @@ class CallMicrophone {
       final v = samples.getInt16(i, Endian.little);
       power += v * v;
     }
-    final rms = math.sqrt(power / 320);
+    final rms = math.sqrt(power / (_size ~/ 2));
     final voiced = rms > math.max(playing ? 850 : 330, _floor * 3);
     if (streamAudio != null) {
       _hot = voiced ? _hot + 1 : 0;
@@ -107,8 +113,8 @@ class CallMicrophone {
     }
     _speech.add(block);
     _quiet = voiced ? 0 : _quiet + 1;
-    if (_quiet >= (_speech.length < 80000 ? 19 : 28) ||
-        _speech.length >= 32000 * 30) {
+    // Each block is 20 ms. A short gap submits audio; the model decides whether to speak.
+    if (_quiet >= 12 || _speech.length >= 32000 * 30) {
       onSpeech(takeSpeech());
     }
   }

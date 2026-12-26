@@ -32,8 +32,8 @@ class CallFloatingWindow(private val context: Context) {
     fun show(avatar: Bitmap, backdrop: Bitmap, started: Long, name: String, camera: org.webrtc.VideoTrack?, expand: () -> Unit) {
         if (card != null || !Settings.canDrawOverlays(context)) return
         val metrics = context.resources.displayMetrics
-        val width = dp(108)
-        val height = dp(153)
+        val width = dp(84)
+        val height = dp(119)
         val maxX = (metrics.widthPixels - width - dp(12)).coerceAtLeast(0)
         val maxY = (metrics.heightPixels - height - dp(72)).coerceAtLeast(0)
         if (x < 0) x = maxX
@@ -55,7 +55,7 @@ class CallFloatingWindow(private val context: Context) {
             clipToOutline = true
             outlineProvider = object : ViewOutlineProvider() {
                 override fun getOutline(view: View, outline: android.graphics.Outline) {
-                    outline.setRoundRect(0, 0, view.width, view.height, dp(15).toFloat())
+                    outline.setRoundRect(0, 0, view.width, view.height, dp(12).toFloat())
                 }
             }
             elevation = dp(10).toFloat()
@@ -74,18 +74,18 @@ class CallFloatingWindow(private val context: Context) {
                     }
                     clipToOutline = true
                     contentDescription = "返回与${name}的通话"
-                }, dp(52), dp(52))
+                }, dp(40), dp(40))
                 addView(Chronometer(context).apply {
                     setTextColor(Color.WHITE)
                     gravity = Gravity.CENTER
                     includeFontPadding = false
-                    setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 16f)
+                    setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 14f)
                     typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
                     fontFeatureSettings = "tnum"
-                    setPadding(0, dp(8), 0, 0)
+                    setPadding(0, dp(6), 0, 0)
                     base = SystemClock.elapsedRealtime() - (System.currentTimeMillis() - started)
                     start()
-                }, LinearLayout.LayoutParams.MATCH_PARENT, dp(28))
+                }, LinearLayout.LayoutParams.MATCH_PARENT, dp(24))
             }
             setOnClickListener {
                 context.startActivity(Intent(context, MainActivity::class.java).addFlags(

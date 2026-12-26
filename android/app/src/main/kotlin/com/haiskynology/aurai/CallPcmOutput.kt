@@ -36,7 +36,10 @@ internal object CallPcmOutput {
                         "write" -> if (current == id) write(id, call.argument<ByteArray>("data")!!)
                         "drain" -> if (current == id) drain(id)
                     }
-                    result.success(null)
+                    val frames = if (call.method == "write" && current == id) {
+                        track!!.playbackHeadPosition
+                    } else null
+                    result.success(frames)
                 } catch (e: Exception) {
                     result.error("audio", "无法播放通话音频", null)
                 }

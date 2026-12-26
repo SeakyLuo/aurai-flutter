@@ -18,7 +18,7 @@ import io.flutter.embedding.engine.FlutterEngineCache
 import io.flutter.embedding.engine.dart.DartExecutor
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
-import io.flutter.plugins.GeneratedPluginRegistrant
+import com.cloudwebrtc.webrtc.FlutterWebRTCPlugin
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Socket
@@ -72,10 +72,11 @@ class AuraiApplication : Application() {
         FlutterInjector.instance().flutterLoader().ensureInitializationComplete(this, null)
         flutterEngine = FlutterEngine(this)
         MiniappTasks.register(this, flutterEngine)
-        CallProjection.register(this, flutterEngine.dartExecutor.binaryMessenger)
+        // FlutterEngine already registered the plugins. Use its attached WebRTC instance.
+        val webRtc = flutterEngine.plugins.get(FlutterWebRTCPlugin::class.java) as FlutterWebRTCPlugin
+        CallProjection.register(this, flutterEngine.dartExecutor.binaryMessenger, webRtc)
         CallPcmOutput.register(flutterEngine.dartExecutor.binaryMessenger)
-        CameraOverlay.register(flutterEngine.dartExecutor.binaryMessenger)
-        GeneratedPluginRegistrant.registerWith(flutterEngine)
+        CameraOverlay.register(flutterEngine.dartExecutor.binaryMessenger, webRtc)
         DataManagementAccess(this, flutterEngine.dartExecutor.binaryMessenger, ::loadModelConfig)
         flutterEngine.platformViewsController.registry.registerViewFactory(
             "aurai/html_game", HtmlViewFactory(flutterEngine.dartExecutor.binaryMessenger),

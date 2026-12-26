@@ -54,14 +54,14 @@ class CameraOverlay : LocalVideoTrack.ExternalVideoFrameProcessing {
     }
 
     companion object {
-        fun register(messenger: BinaryMessenger) {
+        fun register(messenger: BinaryMessenger, webRtc: FlutterWebRTCPlugin) {
             val tracks = mutableMapOf<String, CameraOverlay>()
             MethodChannel(messenger, "aurai/camera_overlay").setMethodCallHandler { call, result ->
                 val id = call.argument<String>("track")!!
                 when (call.method) {
                     "attach" -> {
                         val processor = CameraOverlay()
-                        val track = FlutterWebRTCPlugin.sharedSingleton.getLocalTrack(id) as? LocalVideoTrack
+                        val track = webRtc.getLocalTrack(id) as? LocalVideoTrack
                         if (track == null) {
                             result.error("camera", "Camera track unavailable", null)
                             return@setMethodCallHandler

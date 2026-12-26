@@ -98,7 +98,7 @@ extension _ZoomControls on _CallState {
 
   void touchCamera(PointerDownEvent event) {
     final lens = zoom;
-    if (lens == null || small) return;
+    if (lens == null || small || aiMain) return;
     lens.down(event);
     if (lens.points.length == 2) {
       edgeStart = null;
@@ -109,7 +109,7 @@ extension _ZoomControls on _CallState {
 
   Future<void> pinchCamera(PointerMoveEvent event) async {
     final lens = zoom;
-    if (lens == null || small) return;
+    if (lens == null || small || aiMain) return;
     try {
       await lens.move(event);
     } on Object {

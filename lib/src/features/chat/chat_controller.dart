@@ -578,6 +578,7 @@ class ChatController extends ChangeNotifier {
     await scheduledTasks.initialize(_runScheduled);
     await _groupSleeps.initialize(_store.database, _recoverConversationSleep);
     _startRunRecovery();
+    unawaited(_resumeCallSummaries());
     _programChanges = MiniappProgramStore.changes.stream.listen(
       _receiveProgramChange,
     );

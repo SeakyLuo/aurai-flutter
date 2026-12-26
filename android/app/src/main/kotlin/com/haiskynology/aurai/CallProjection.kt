@@ -65,7 +65,7 @@ class CallProjection : Service() {
             complete.run()
         }
 
-        fun register(context: Context, messenger: BinaryMessenger) {
+        fun register(context: Context, messenger: BinaryMessenger, webRtc: FlutterWebRTCPlugin) {
             bridge = MethodChannel(messenger, "aurai/call_projection")
             bridge.setMethodCallHandler { call, result ->
                 val intent = Intent(context, CallProjection::class.java)
@@ -78,7 +78,7 @@ class CallProjection : Service() {
                             result.success(false)
                             return@setMethodCallHandler
                         }
-                        val track = id?.let { FlutterWebRTCPlugin.sharedSingleton.getLocalTrack(it)?.track as? VideoTrack }
+                        val track = id?.let { webRtc.getLocalTrack(it)?.track as? VideoTrack }
                         if (id != null && track == null) {
                             result.error("camera", "Camera track unavailable", null)
                             return@setMethodCallHandler

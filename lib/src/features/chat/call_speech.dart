@@ -16,12 +16,15 @@ class CallSpeech implements VoiceOutput {
     this.trace,
     this.account,
     this.voice,
+    this.caption,
     this.started,
     this.ended,
     this.failure,
   );
   final ModelConfig account;
   final String voice;
+  final void Function(String) caption;
+  String _spoken = '';
   final void Function() started, ended;
   final void Function(Object) failure;
   final SpeechSynthesisClient _client;
@@ -83,13 +86,13 @@ class CallSpeech implements VoiceOutput {
       trace('audio received');
       await _playing;
       if (_stopped) return;
-      _playing = _play(bytes, api.fileExtension).catchError((Object e) {
+      _playing = _play(bytes, api.fileExtension, part).catchError((Object e) {
         if (!_stopped) failure(e);
       });
     }
   }
 
-  Future<void> _play(List<int> bytes, String extension) async {
+  Future<void> _play(List<int> bytes, String extension, String part) async {
     final directory = await getTemporaryDirectory();
     final file = File(
       '${directory.path}/call-${identityHashCode(this)}.$extension',
@@ -98,7 +101,15 @@ class CallSpeech implements VoiceOutput {
       await file.writeAsBytes(bytes);
       if (_stopped) return;
       await _audio.acquire();
-      if (!_stopped) await _audio.playFiles([file.path], onStarted: started);
+      if (!_stopped)
+        await _audio.playFiles(
+          [file.path],
+          onStarted: () {
+            started();
+            _spoken += part;
+            caption(_spoken);
+          },
+        );
     } finally {
       ended();
       if (await file.exists()) await file.delete();

@@ -7,10 +7,12 @@ import '../../providers/balance_authorization.dart';
 class ProviderSettingsDraft {
   ProviderSettingsDraft(this.config);
   ModelConfig config;
+  final callHelperEdits = <String, DefaultModelSelection?>{};
 
   ({BalanceAuthorization scope, BalanceCredential? value})? balanceEdit;
 
   bool differsFrom(ModelConfig saved) =>
+      callHelperEdits.isNotEmpty ||
       balanceEdit != null ||
       !const DeepCollectionEquality().equals(
         [

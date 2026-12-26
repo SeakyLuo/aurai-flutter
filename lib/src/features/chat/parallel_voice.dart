@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'package:flutter/widgets.dart' show StringCharacters;
 import 'package:flutter/services.dart';
 import '../../domain/model_provider.dart';
 import 'call_speech.dart';
@@ -9,6 +10,8 @@ class VoiceStreamError implements Exception {
   const VoiceStreamError(this.message);
   final String message;
 }
+
+bool usesTranscriptionSession(String model) => model == 'gpt-transcribe';
 
 class _Session {
   _Session(this.account, this.model, this.options, this.event, this.failure);
@@ -23,13 +26,19 @@ class _Session {
   int _sequence = 0;
 
   Future<void> open() async {
-    final host = Uri.parse(account.baseUrl).host;
-    final uri = Uri(
-      scheme: 'wss',
-      host: host,
-      path: '/api-ws/v1/realtime',
-      queryParameters: {'model': model},
-    );
+    final base = Uri.parse(account.baseUrl);
+    final uri = usesTranscriptionSession(model)
+        ? base.replace(
+            scheme: 'wss',
+            path: '${base.path.replaceFirst(RegExp(r'/$'), '')}/realtime',
+            queryParameters: {'intent': 'transcription'},
+          )
+        : Uri(
+            scheme: 'wss',
+            host: base.host,
+            path: '/api-ws/v1/realtime',
+            queryParameters: {'model': model},
+          );
     final WebSocket socket;
     try {
       socket = await WebSocket.connect(
@@ -73,7 +82,7 @@ class _Session {
   }
 
   VoiceStreamError get _connectionError => VoiceStreamError(
-    model.contains('asr') ? '千问实时识别连接失败，请检查千问权限和网络' : '千问实时合成连接失败，请检查千问权限和网络',
+    '${account.displayName}实时${options.containsKey('voice') ? '合成' : '识别'}连接失败，请检查服务权限和网络',
   );
   void _fail() {
     if (closed) return;
@@ -108,19 +117,34 @@ class VoiceListener {
   final void Function(String, bool) onText;
   final void Function(Object) failure;
   String? _item;
+  final _partial = StringBuffer();
 
   late final _session = _Session(
     account,
-    'qwen3-asr-flash-realtime',
-    {
-      'input_audio_format': 'pcm',
-      'sample_rate': 16000,
-      'turn_detection': {
-        'type': 'server_vad',
-        'threshold': 0.0,
-        'silence_duration_ms': 300,
-      },
-    },
+    account.apiModel,
+    usesTranscriptionSession(account.apiModel)
+        ? {
+            'type': 'transcription',
+            'audio': {
+              'input': {
+                'format': {'type': 'audio/pcm', 'rate': 24000},
+                'transcription': {'model': account.apiModel},
+                'turn_detection': {
+                  'type': 'server_vad',
+                  'silence_duration_ms': 300,
+                },
+              },
+            },
+          }
+        : {
+            'input_audio_format': 'pcm',
+            'sample_rate': 16000,
+            'turn_detection': {
+              'type': 'server_vad',
+              'threshold': 0.0,
+              'silence_duration_ms': 300,
+            },
+          },
     _event,
     failure,
   );
@@ -131,8 +155,13 @@ class VoiceListener {
     final item = e['item_id'];
     switch (e['type']) {
       case 'input_audio_buffer.speech_started':
+        _partial.clear();
         _item = item as String;
         onStart();
+      case 'conversation.item.input_audio_transcription.delta':
+        if (item != _item) return;
+        _partial.write(e['delta'] as String);
+        onText(_partial.toString(), false);
       case 'conversation.item.input_audio_transcription.text':
         if (item == _item) onText('${e["text"]}${e["stash"]}', false);
       case 'conversation.item.input_audio_transcription.completed':
@@ -151,7 +180,9 @@ class VoiceListener {
   }
 
   void close() {
-    if (_session._ready.isCompleted) _session.send('session.finish');
+    if (!usesTranscriptionSession(account.apiModel) &&
+        _session._ready.isCompleted)
+      _session.send('session.finish');
     _session.close();
   }
 }
@@ -159,6 +190,8 @@ class VoiceListener {
 class PcmSpeech implements VoiceOutput {
   PcmSpeech(
     ModelConfig account,
+    String voice,
+    this.caption,
     this.started,
     this.ended,
     this.failure,
@@ -166,10 +199,10 @@ class PcmSpeech implements VoiceOutput {
   ) {
     _session = _Session(
       account,
-      'qwen3-tts-flash-realtime',
+      account.apiModel,
       {
         'mode': 'server_commit',
-        'voice': 'Cherry',
+        'voice': voice,
         'response_format': 'pcm',
         'sample_rate': 24000,
       },
@@ -182,6 +215,8 @@ class PcmSpeech implements VoiceOutput {
   static int _next = 0;
   final String _id = 'pcm_${++_next}';
   final void Function() started, ended;
+  final void Function(String) caption;
+  String _text = '';
   final void Function(Object) failure;
   final void Function(String) trace;
   late final _Session _session;
@@ -223,10 +258,15 @@ class PcmSpeech implements VoiceOutput {
                 _playing = true;
                 started();
               }
-              await _channel.invokeMethod<void>('write', {
+              final frames = await _channel.invokeMethod<int>('write', {
                 'id': _id,
                 'data': data,
               });
+              // PCM has no word timestamps. Pace captions from the playback
+              // head (24 kHz), then publish the exact text when drained.
+              if (!_closed) {
+                caption(_text.characters.take(1 + frames! ~/ 4800).toString());
+              }
             })
             .catchError(_fail);
       case 'session.finished':
@@ -234,7 +274,7 @@ class PcmSpeech implements VoiceOutput {
         _writes = _writes
             .then((_) async {
               if (_closed) return;
-              if (!_playing) throw const VoiceStreamError('千问没有返回音频');
+              if (!_playing) throw const VoiceStreamError('语音合成服务没有返回音频');
               await _channel.invokeMethod<void>('drain', {'id': _id});
               if (!_closed) {
                 ended();
@@ -248,6 +288,7 @@ class PcmSpeech implements VoiceOutput {
   @override
   void update(String text, {bool done = false}) {
     if (_closed || text.length <= _offset) return;
+    _text = text;
     _pending.write(text.substring(_offset));
     _offset = text.length;
     _flush();

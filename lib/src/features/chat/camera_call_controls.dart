@@ -325,7 +325,6 @@ extension _CallControls on _CallState {
       child: Stack(
         fit: StackFit.expand,
         children: [
-          if (videoActive && drawLocalCanvas) CallCanvasLayer(board),
           Listener(
             behavior: HitTestBehavior.opaque,
             onPointerDown: (_) => windowTimer?.cancel(),

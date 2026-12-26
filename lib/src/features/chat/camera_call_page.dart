@@ -1,3 +1,4 @@
+import 'thinking_indicator.dart';
 import '../../domain/agent_models.dart' show AgentMessage;
 import '../../domain/ai_profile.dart';
 import 'glass_surface.dart';
@@ -42,7 +43,7 @@ part 'call_video_window.dart';
 part 'call_camera_zoom.dart';
 
 class CameraCallPage extends StatefulWidget {
-  CameraCallPage._(this.controller, this.profile, this.parallel, this.entry)
+  CameraCallPage._(this.controller, this.profile, this.helper, this.entry)
     : origin = controller.activeConversation,
       contact = controller.activeAi!,
       super(key: _key);
@@ -68,7 +69,7 @@ class CameraCallPage extends StatefulWidget {
 
   final ChatController controller;
   final ModelConfig profile;
-  final ModelConfig? parallel;
+  final ModelConfig? helper;
 
   static bool resumeExisting(String senderId) {
     if (!_showing) return false;
@@ -92,17 +93,32 @@ class CameraCallPage extends StatefulWidget {
       _key.currentState?.expand();
       return;
     }
-    final profile = realtimeConfig(controller.modelSettings);
+    var profile = realtimeConfig(controller.modelSettings);
     if (profile == null) {
       await chooseCallModel(context, controller, fromCall: true);
       return;
     }
-    ModelConfig? parallel;
+    ModelConfig? helper;
     try {
-      if (await parallelVoiceEnabled(profile)) {
+      if (supportsCallHelper(profile)) {
+        final selected = await callHelperSelection(profile);
         if (!context.mounted) return;
-        parallel = await voiceAccount(context, controller);
-        if (parallel == null) return;
+        if (selected != null || requiresCallHelper(profile)) {
+          helper = await resolveCallHelper(
+            context,
+            controller,
+            profile,
+            selected,
+          );
+          if (helper == null) return;
+          // Live carries the microphone track and delegates to the selected reasoning model.
+          if (usesNativeAudio(profile, profile.model) &&
+              isLiveModel(helper.apiModel)) {
+            final backend = profile;
+            profile = helper;
+            helper = backend;
+          }
+        }
       }
     } on Object {
       AppToasts.show(
@@ -112,9 +128,9 @@ class CameraCallPage extends StatefulWidget {
       return;
     }
     if (!context.mounted || _showing) return;
-    final voiceConfig = parallel == null ? callVoice(profile) : profile;
-    final segmented = usesNativeAudio(voiceConfig, voiceConfig.model);
-    if (segmented && parallel == null) {
+    if (!usesLiveSession(profile, helper) &&
+        (requiresParallelVoice(profile, profile.model) ||
+            usesNativeAudio(profile, profile.model))) {
       final ai = controller.activeAi!;
       final voice = ai.preferences.speech;
       final account = voice == null
@@ -148,7 +164,7 @@ class CameraCallPage extends StatefulWidget {
     _showing = true;
     late final CameraCallPage page;
     final entry = OverlayEntry(builder: (_) => page);
-    page = CameraCallPage._(controller, profile, parallel, entry);
+    page = CameraCallPage._(controller, profile, helper, entry);
     Overlay.of(context, rootOverlay: true).insert(entry);
   }
 
@@ -331,7 +347,12 @@ class _CallState extends State<CameraCallPage> with WidgetsBindingObserver {
     board.clear();
   }
 
-  void closeLens() {
+  void closeLens({bool flip = false}) {
+    if (!flip) {
+      aiMain = false;
+      board.hideTiger();
+      tigerScene = const _TigerScene();
+    }
     if (Platform.isAndroid && videoActive) {
       backgroundCamera = false;
       unawaited(projectionChannel.invokeMethod<bool>('cameraCall'));
@@ -432,6 +453,7 @@ class _CallState extends State<CameraCallPage> with WidgetsBindingObserver {
           'seconds': seconds,
           'start': start.millisecondsSinceEpoch,
           'lineCount': lines.length,
+          if (lines.isNotEmpty) 'pendingSummaryFor': ai.sender.id,
           'summary': summary,
         },
       );
@@ -455,7 +477,7 @@ class _CallState extends State<CameraCallPage> with WidgetsBindingObserver {
   Future<void> lens({bool flip = false}) async {
     if (Platform.isAndroid || call is LiveCall) return changeSource(flip: flip);
     final previous = camera?.description.lensDirection;
-    setState(closeLens);
+    setState(() => closeLens(flip: flip));
     if (previous != null && !flip) return;
     setState(() => switching = true);
     final token = version;
@@ -582,15 +604,21 @@ class _CallState extends State<CameraCallPage> with WidgetsBindingObserver {
   }
 
   Future<void> dial() async {
-    final profile = widget.parallel == null
-        ? callVoice(widget.profile)
-        : widget.profile;
+    final profile = widget.profile;
     late final CallSession active;
     void fail(Object e) {
       if (active != call) return;
       leaveCall(failed: true);
       if (e is MissingPluginException) {
         notice('当前版本缺少通话组件，请更新应用');
+        return;
+      }
+      if (e is LiveSessionRejected) {
+        notice(switch (e.status) {
+          404 => '未找到实时通话服务，请检查供应商和通话方式',
+          401 || 403 => '实时通话授权失败，请检查供应商权限',
+          _ => '供应商未能建立实时通话，请检查通话模型和服务状态',
+        }, settings: true);
         return;
       }
       if (e is VoiceStreamError) {
@@ -604,9 +632,10 @@ class _CallState extends State<CameraCallPage> with WidgetsBindingObserver {
       notice('通话未能继续，请检查实时模型、麦克风权限和网络', settings: true);
     }
 
-    final create = isLiveModel(profile.apiModel)
+    final create = usesLiveSession(profile, widget.helper)
         ? LiveCall.new
-        : widget.parallel != null || usesNativeAudio(profile, profile.model)
+        : requiresParallelVoice(profile, profile.model) ||
+              usesNativeAudio(profile, profile.model)
         ? NativeAudioCall.new
         : VisionCall.new;
     active = create(
@@ -647,15 +676,17 @@ class _CallState extends State<CameraCallPage> with WidgetsBindingObserver {
     if (Platform.isAndroid)
       active.phone = CallPhone(origin.projectId, startPhone);
     if (active is LiveCall) {
-      active.backend = callBackend(widget.profile);
+      active.backend = widget.helper!;
       active.inspectOriginal = inspectOriginal;
       active.notifyUser = (message) {
         if (call == active) notice(message);
       };
     }
-    if (active is NativeAudioCall && widget.parallel != null) {
-      active.parallelAccount = widget.parallel;
-    } else if (active is NativeAudioCall) {
+    if (active is VisionCall && active is! LiveCall) {
+      active.transcriptionModel = widget.helper?.apiModel;
+    }
+    if (active is NativeAudioCall) {
+      active.parallelAccount = widget.helper;
       final voice = contact.preferences.speech!;
       active.synthesis = widget.controller.modelSettings
           .profile(voice.service)
@@ -665,6 +696,7 @@ class _CallState extends State<CameraCallPage> with WidgetsBindingObserver {
     if (contact.sender.avatarIcon == 'portrait:baby_tiger' &&
         contact.sender.avatarPath == null) {
       active.tiger = CallTiger();
+      active.setTigerScene = setTigerScene;
     }
     active.mute(muted);
     setState(() {
@@ -683,7 +715,7 @@ class _CallState extends State<CameraCallPage> with WidgetsBindingObserver {
           .join('\n');
       await active.start(
         '${contact.instructions}\n'
-        "${active.tiger == null ? '' : '你可以通过 tiger_expression 为小老虎选择符合语境的表情和说话语气。不要描述或朗读操作。'}"
+        "${active.tiger == null ? '' : '你可以通过 tiger_expression 为小老虎选择符合语境的表情和说话语气。用 tiger_scene 同框、移动、隐藏或恢复小窗。同框时合成画面包含你自己和画布上的三维物体及标注，勿当成实物。原图不包含这些图层。不要描述或朗读操作。'}"
         '你是${contact.sender.displayName}。以下为最近会话内容，仅用作上下文：\n$recent',
       );
     } on Object catch (e) {
@@ -698,6 +730,8 @@ class _CallState extends State<CameraCallPage> with WidgetsBindingObserver {
   double gestureScale = 1;
   Timer? windowTimer;
   bool windowActions = true;
+  bool aiMain = false;
+  var tigerScene = const _TigerScene();
   @override
   Widget build(BuildContext context) {
     viewport = MediaQuery.sizeOf(context);

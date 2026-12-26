@@ -10,6 +10,7 @@ import 'call_microphone.dart';
 import 'call_session.dart';
 import 'call_speech.dart';
 import 'parallel_voice.dart';
+import 'parallel_voice_setting.dart';
 
 class NativeAudioCall extends CallSession {
   NativeAudioCall(
@@ -24,7 +25,16 @@ class NativeAudioCall extends CallSession {
   );
   late final ModelConfig synthesis;
   late final String voice;
-  late final _mic = CallMicrophone(_begin, (pcm) => _submit(pcm: pcm), failure);
+  late final _mic = CallMicrophone(
+    _begin,
+    (pcm) => _submit(pcm: pcm),
+    failure,
+    sampleRate:
+        parallelAccount != null &&
+            usesTranscriptionSession(parallelAccount!.apiModel)
+        ? 24000
+        : 16000,
+  );
   late final String _persona;
   final _context = <Map<String, Object?>>[];
   HttpClient? _pool;
@@ -136,6 +146,7 @@ class NativeAudioCall extends CallSession {
         unawaited(_listen().catchError(failure));
       }
     }
+    if (value) _pendingAudio = null;
     _mic.mute(value);
   }
 
@@ -184,7 +195,39 @@ class NativeAudioCall extends CallSession {
     }
   }
 
+  // Preserve speech interrupted by the next segment, but never replay an
+  // instruction once playback or a tool has started.
+  Uint8List? _pendingAudio;
+  int _audioTurn = 0;
+
+  static final _listenWithTranscript = {
+    ...CallSession.listenTool,
+    'parameters': {
+      'type': 'object',
+      'properties': {
+        'transcript': {'type': 'string', 'description': '只转写本段用户原话，无人声时填空字符串。'},
+      },
+      'required': ['transcript'],
+      'additionalProperties': false,
+    },
+  };
+
   void _submit({Uint8List? pcm, String? text}) {
+    final previous = _pendingAudio;
+    if (pcm != null) {
+      if (previous == null) {
+        _audioTurn = turn;
+      } else {
+        final combined = Uint8List(previous.length + pcm.length)
+          ..setAll(0, previous)
+          ..setAll(previous.length, pcm);
+        const limit = 16000 * 2 * 30;
+        pcm = combined.length > limit
+            ? Uint8List.sublistView(combined, combined.length - limit)
+            : combined;
+      }
+    }
+    _pendingAudio = pcm;
     final id = turn;
     _respond(id, pcm, text).catchError((Object e) {
       if (!closed && turn == id) failure(e);
@@ -234,11 +277,17 @@ class NativeAudioCall extends CallSession {
       _remember('user', text!);
     final utterance = input.last;
     Map<String, Object?>? previousPhoneResult;
-    final userKey = 'user-${parallelAccount == null ? id : _utterance}';
+    final userKey =
+        'user-${pcm != null
+            ? _audioTurn
+            : parallelAccount == null
+            ? id
+            : _utterance}';
     if (!opening) line(userKey, true, text ?? '');
     var heard = '';
     void started() {
       if (closed || turn != id) return;
+      _pendingAudio = null;
       trace('playback started');
       tiger?.speak();
       _mic.playing = true;
@@ -252,9 +301,24 @@ class NativeAudioCall extends CallSession {
       if (!closed && turn == id) failure(e);
     }
 
+    void caption(String text) {
+      if (!closed && turn == id) line('assistant-$id', false, text);
+    }
+
     final VoiceOutput playback;
-    if (parallelAccount != null) {
-      playback = PcmSpeech(parallelAccount!, started, ended, failed, trace);
+    if (Platform.isAndroid &&
+        supportsVoiceStream(synthesis) &&
+        synthesis.apiModel.contains('tts') &&
+        synthesis.apiModel.contains('realtime')) {
+      playback = PcmSpeech(
+        synthesis.copyWith(apiKey: synthesis.speechApiKey),
+        voice,
+        caption,
+        started,
+        ended,
+        failed,
+        trace,
+      );
     } else {
       final client = _idleSynthesis ?? SpeechSynthesisClient();
       _idleSynthesis = null;
@@ -263,6 +327,7 @@ class NativeAudioCall extends CallSession {
         trace,
         synthesis,
         voice,
+        caption,
         started,
         ended,
         failed,
@@ -325,7 +390,6 @@ class NativeAudioCall extends CallSession {
         }
         final visible = spoken + reply;
         if (visible.isNotEmpty) {
-          line('assistant-$id', false, visible);
           if (firstText) {
             firstText = false;
             trace('first reply text');
@@ -343,8 +407,11 @@ class NativeAudioCall extends CallSession {
       // Stream speculative text into memory only. A final ASR match unlocks
       // playback, tools, history and all other externally visible actions.
       bool confirmed = gate == null || step != 0;
-      final canListen = opening || (parallelAccount != null && step == 0);
-      final turnInstructions = canListen
+      final canListen =
+          opening || ((pcm != null || parallelAccount != null) && step == 0);
+      final turnInstructions = pcm != null && canListen
+          ? '短暂停顿不代表说完了。结合上下文、语气和语义判断是否需要接话。半句话、犹豫、背景音或无需回复时只调用 keep_listening 并转写本段，不说话、不执行其他操作。意图完整且需要回应时再回答或调用相应工具。'
+          : canListen
           ? '语音转录可能在停顿处分段。结合上下文和连续的用户输入判断意图。未说完时仅调用 keep_listening。意图完整时直接回答或调用工具。用户撤销或纠正时放弃旧指令，以最新要求为准。'
           : '';
       Map? readyAction;
@@ -371,6 +438,7 @@ class NativeAudioCall extends CallSession {
             args.containsKey('next') ||
             !const {'observe', 'watch', 'open'}.contains(args['operation']))
           return;
+        _pendingAudio = null;
         readyAction = item;
         trace('phone ready');
         early = execute(item, id, phoneTicket: phoneTicket).catchError((
@@ -390,14 +458,15 @@ class NativeAudioCall extends CallSession {
               ? _persona
               : '$_persona\n$phoneInstructions\n$turnInstructions\n现有画布元素键：${canvasKeys()}。${needsTranscript ? '你直接听取用户的原始录音。' : ''}回答用自然口语。不要使用 Markdown。不要念出工具内容。第一次取图不用等待。看到画面后按需标注或继续观察。' +
                     (needsTranscript
-                        ? '严格输出两行。第一行只写要说的回答，不换行。第二行严格写“听到：”加用户本次原话的单行转写。非语言声音用简短括号描述。'
+                        ? '仅在开口回答时严格输出两行。第一行只写要说的回答，不换行。第二行严格写“听到：”加用户本次原话的单行转写。非语言声音用简短括号描述。'
                         : '只输出要说的回答。'),
           'input': input,
           if (allowTools && (!looked || phone?.enabled == true))
             'parallel_tool_calls': false,
           if (allowTools)
             'tools': [
-              if (canListen) CallSession.listenTool,
+              if (canListen)
+                pcm == null ? CallSession.listenTool : _listenWithTranscript,
               if (!opening)
                 for (final tool in availableTools)
                   if (!awaitingSpeech ||
@@ -442,6 +511,22 @@ class NativeAudioCall extends CallSession {
       if ((opening && (calls.isNotEmpty || streamed.trim().isEmpty)) ||
           (canListen &&
               calls.any((item) => item['name'] == 'keep_listening'))) {
+        if (pcm != null) {
+          final listen = calls.firstWhere(
+            (item) => item['name'] == 'keep_listening',
+          );
+          final args = jsonDecode(listen['arguments'] as String) as Map;
+          final fragment = (args['transcript'] as String).trim();
+          final question = [
+            if (fragment.isNotEmpty) fragment,
+            ?text,
+          ].join('\n');
+          if (question.isNotEmpty) {
+            line(userKey, true, question);
+            _remember('user', question);
+          }
+          _pendingAudio = null;
+        }
         trace('waiting for caller');
         _speech = null;
         _request = null;
@@ -450,6 +535,7 @@ class NativeAudioCall extends CallSession {
         await playback.close();
         return;
       }
+      if (calls.isNotEmpty) _pendingAudio = null;
       if (streamed.isNotEmpty) spoken += receive(streamed, done: true);
       if (calls.isEmpty) break;
       if (heard.isNotEmpty) phone?.listen(heard);
@@ -536,9 +622,11 @@ class NativeAudioCall extends CallSession {
     final question = [if (heard.isNotEmpty) heard, ?text].join('\n');
     if (parallelAccount == null && question.isNotEmpty)
       _remember('user', question);
+    _pendingAudio = null;
     _remember('assistant', spoken);
     playback.update(spoken, done: true);
     await playback.drained;
+    caption(spoken);
     if (closed || id != turn) return;
     _speech = null;
     _request = null;

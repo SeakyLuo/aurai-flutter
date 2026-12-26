@@ -5,6 +5,8 @@ import 'package:flutter/foundation.dart' show listEquals;
 import 'package:vector_math/vector_math_64.dart' as vm;
 import 'package:flutter/material.dart';
 import 'package:path_parsing/path_parsing.dart';
+import 'call_tiger.dart';
+part 'call_canvas_tiger.dart';
 part 'call_canvas_2d.dart';
 part 'call_canvas_3d.dart';
 
@@ -65,9 +67,45 @@ class CallCanvas extends ChangeNotifier {
   }
 
   final _items = <String, _Element>{};
+  _CanvasTiger? _tiger;
+  void placeTiger(
+    CallTiger tiger,
+    TigerPlacement pose, {
+    required bool animate,
+    required double Function() previewAspect,
+  }) {
+    final current = _tiger;
+    if (current == null) {
+      _tiger = _CanvasTiger(
+        tiger,
+        pose,
+        animate,
+        previewAspect,
+        notifyListeners,
+      );
+    } else {
+      current.move(pose);
+    }
+    notifyListeners();
+  }
+
+  void hideTiger() {
+    if (_tiger == null) return;
+    _tiger!.dispose();
+    _tiger = null;
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _tiger?.dispose();
+    super.dispose();
+  }
+
   String get keys => _items.keys.join('、');
-  bool get hasAnimation => _items.values.any((e) => (e.pose?.spin ?? 0) != 0);
-  bool get isEmpty => _items.isEmpty;
+  bool get hasAnimation =>
+      _tiger != null || _items.values.any((e) => (e.pose?.spin ?? 0) != 0);
+  bool get isEmpty => _items.isEmpty && _tiger == null;
 
   Future<Uint8List> raster(
     int width,
@@ -81,6 +119,7 @@ class CallCanvas extends ChangeNotifier {
     final drawings = _items.values.where((e) => e.pose == null).toList();
     if (meshes.isNotEmpty)
       _ScenePainter(meshes, null, animate: animate).paint(canvas, size);
+    if (_tiger case final tiger?) _TigerPainter(tiger).paint(canvas, size);
     if (drawings.isNotEmpty) _Drawing(drawings).paint(canvas, size);
     final picture = recorder.endRecording();
     try {
@@ -241,6 +280,10 @@ class CallCanvasLayer extends StatelessWidget {
           fit: StackFit.expand,
           children: [
             if (models.isNotEmpty) _Scene(models),
+            if (board._tiger case final tiger?)
+              RepaintBoundary(
+                child: CustomPaint(painter: _TigerPainter(tiger)),
+              ),
             if (drawing.isNotEmpty)
               RepaintBoundary(child: CustomPaint(painter: _Drawing(drawing))),
           ],

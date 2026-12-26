@@ -1,3 +1,4 @@
+import 'parallel_voice_setting.dart';
 import 'provider_settings_draft.dart';
 import 'provider_api_key_field.dart';
 import 'settings_text_field.dart';
@@ -630,6 +631,11 @@ class _ModelProviderDetailState extends State<ModelProviderDetail> {
               : widget.controller.activeConversation.defaultSenderId,
         );
         if (edit != null) await edit.scope.apply(edit.value);
+        await Future.wait([
+          for (final entry in _modelDraft.callHelperEdits.entries)
+            if (config.autoSyncModels || config.savedModels.contains(entry.key))
+              saveCallHelper(config.copyWith(model: entry.key), entry.value),
+        ]);
       }
       if (!mounted) return;
       if (widget.creating) {

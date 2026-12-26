@@ -25,30 +25,9 @@ ModelConfig? realtimeConfig(ModelSettings settings) {
   return settings.configFor(_purpose);
 }
 
-ModelConfig callVoice(ModelConfig selected) {
-  if (!isAstraCall(selected.apiModel)) return selected;
-  final live = selected.savedModels
-      .where((id) => isLiveModel(selected.apiModelFor(id)))
-      .firstOrNull;
-  return live == null ? selected : selected.copyWith(model: live);
-}
-
-bool isAstraCall(String model) =>
-    model.split('/').last.startsWith('gpt-6.3-astra');
-
-ModelConfig callBackend(ModelConfig selected) {
-  if (isAstraCall(selected.apiModel)) return selected;
-  final id =
-      selected.savedModels
-          .where((id) => isAstraCall(selected.apiModelFor(id)))
-          .firstOrNull ??
-      'gpt-6.3-astra';
-  return selected.copyWith(model: id, reasoning: selected.reasoningFor(id));
-}
-
 String callModelLabel(ModelConfig provider, String model) {
   final label = provider.displayModel(model);
-  return requiresParallelVoice(provider, model) ? '$label · 千问并行语音' : label;
+  return requiresParallelVoice(provider, model) ? '$label · 实时转录' : label;
 }
 
 Future<void> chooseCallModel(
@@ -135,8 +114,13 @@ Future<void> chooseCallModel(
       selected: current?.service == service ? current!.model : null,
     );
     if (!context.mounted || model == null) return;
-    if (requiresParallelVoice(provider, model)) {
-      if (await voiceAccount(context, controller) == null || !context.mounted)
+    if (requiresCallHelper(provider.copyWith(model: model))) {
+      final call = provider.copyWith(model: model);
+      final selected = await callHelperSelection(call);
+      if (!context.mounted) return;
+      if (await resolveCallHelper(context, controller, call, selected) ==
+              null ||
+          !context.mounted)
         return;
     }
     await controller.saveDefaultModel(

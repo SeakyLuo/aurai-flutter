@@ -17,7 +17,6 @@ import 'model_replacement_page.dart';
 import 'model_provider_icon.dart';
 import 'model_settings_sheet.dart';
 import 'call_model_choice.dart';
-import 'parallel_voice_setting.dart';
 import 'settings_appearance.dart';
 import 'settings_icon.dart';
 
@@ -407,7 +406,6 @@ class _DefaultModelsPageState extends State<DefaultModelsPage> {
           account.details?.modelReasoning[active.model] ??
           ModelReasoning.inherit,
       inheritedValue: account.reasoning,
-      description: '使用此模型的联系人会沿用该设置，已单独设置的联系人除外。',
       onChanged: _loading != null
           ? null
           : (value) async {
@@ -521,19 +519,6 @@ class _DefaultModelsPageState extends State<DefaultModelsPage> {
                 ),
                 if (purpose == ModelPurpose.text && _hasSelection(purpose))
                   _textReasoning(),
-                if (purpose == ModelPurpose.realtimeCall)
-                  if (realtimeConfig(widget.controller.modelSettings)
-                      case final model?)
-                    if (supportsParallelVoice(model))
-                      ParallelVoiceSetting(
-                        key: ValueKey((
-                          model.service,
-                          model.baseUrl,
-                          model.model,
-                        )),
-                        model: model,
-                        controller: widget.controller,
-                      ),
                 const SizedBox(height: 14),
               ],
             ],
