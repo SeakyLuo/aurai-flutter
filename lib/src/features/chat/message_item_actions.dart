@@ -245,15 +245,7 @@ extension _MessageItemActions on _MessageItemState {
                   context,
                   () => widget.onQuickReply!(message, key),
                 ),
-          sentQuickReplyKeys:
-              !widget.groupBubble && message.role == AgentMessageRole.assistant
-              ? const {}
-              : message.quickReplies
-                    .where(
-                      (reply) => reply.senderId == MessageSender.localUser.id,
-                    )
-                    .map((reply) => reply.key)
-                    .toSet(),
+          sentQuickReplyKeys: _sentQuickReplyKeys(message),
           onReadAloud: _canReadAloud
               ? (text) => _readAloud(message, text: text)
               : null,
@@ -519,16 +511,7 @@ extension _MessageItemActions on _MessageItemState {
                 !snapshot.isReasoning &&
                 (snapshot.role == AgentMessageRole.assistant ||
                     snapshot.senderId == MessageSender.localUser.id),
-            sentQuickReplyKeys:
-                !widget.groupBubble &&
-                    snapshot.role == AgentMessageRole.assistant
-                ? const {}
-                : snapshot.quickReplies
-                      .where(
-                        (reply) => reply.senderId == MessageSender.localUser.id,
-                      )
-                      .map((reply) => reply.key)
-                      .toSet(),
+            sentQuickReplyKeys: _sentQuickReplyKeys(snapshot),
           );
     if (!mounted || result == null) return;
     if (result is MessageMenuDismissResult) return;
@@ -713,6 +696,11 @@ extension _MessageItemActions on _MessageItemState {
         await widget.onEdit?.call(snapshot);
     }
   }
+
+  Set<String> _sentQuickReplyKeys(AgentMessage source) => {
+    for (final reply in source.quickReplies)
+      if (reply.senderId == MessageSender.localUser.id) reply.key,
+  };
 
   Widget _buildQuickReplies(BuildContext context) => Padding(
     padding: EdgeInsets.fromLTRB(widget.groupBubble ? 0 : 18, 8, 18, 0),

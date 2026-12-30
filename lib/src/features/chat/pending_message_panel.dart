@@ -1,3 +1,4 @@
+import 'settings_icon.dart';
 import 'private_goal_panel.dart';
 import 'package:flutter/material.dart';
 
@@ -176,6 +177,8 @@ class _PendingMessagePanelState extends State<PendingMessagePanel> {
     final controller = widget.controller;
     final conversationId = controller.activeConversation.id;
     final colors = Theme.of(context).colorScheme;
+    final messages = controller.pendingMessageQueue.messages;
+    final index = messages.indexWhere((message) => message.id == messageId);
     final action = await showHeaderActionMenu(
       anchor,
       items: [
@@ -196,6 +199,27 @@ class _PendingMessagePanelState extends State<PendingMessagePanel> {
             size: 21,
           ),
         ),
+        if (index > 0)
+          (
+            value: 'up',
+            label: '上移',
+            icon: RotatedBox(
+              quarterTurns: 2,
+              child: SettingsIcon(
+                type: SettingsIconType.chevronDown,
+                color: colors.onSurface,
+              ),
+            ),
+          ),
+        if (index < messages.length - 1)
+          (
+            value: 'down',
+            label: '下移',
+            icon: SettingsIcon(
+              type: SettingsIconType.chevronDown,
+              color: colors.onSurface,
+            ),
+          ),
         (
           value: 'delete',
           label: '删除',
@@ -224,7 +248,11 @@ class _PendingMessagePanelState extends State<PendingMessagePanel> {
       return;
     }
     try {
-      await controller.removePendingMessage(messageId);
+      if (action == 'delete') {
+        await controller.removePendingMessage(messageId);
+      } else {
+        await controller.movePendingMessage(messageId, up: action == 'up');
+      }
     } on Object catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showToast(

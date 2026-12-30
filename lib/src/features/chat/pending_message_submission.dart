@@ -103,12 +103,22 @@ extension PendingMessageSubmission on ChatController {
     return message.id;
   }
 
-  Future<void> removePendingMessage(String id) =>
+  Future<void> removePendingMessage(String id) => _updatePendingMessage(id);
+
+  Future<void> movePendingMessage(String id, {required bool up}) =>
+      _updatePendingMessage(id, offset: up ? -1 : 1);
+
+  Future<void> _updatePendingMessage(String id, {int? offset}) =>
       _inConversation(activeConversation, () async {
         final queue = pendingMessageQueue;
         if (queue.busy) return;
         final index = queue.messages.indexWhere((message) => message.id == id);
+        if (index == -1) return;
+        final target = offset == null ? null : index + offset;
+        if (target != null && (target < 0 || target >= queue.messages.length))
+          return;
         final message = queue.messages.removeAt(index);
+        if (target != null) queue.messages.insert(target, message);
         queue.busy = true;
         _notifyRun(activeConversation);
         try {
@@ -119,6 +129,7 @@ extension PendingMessageSubmission on ChatController {
             pendingMessageQueue: queue.encode(),
           );
         } on Object {
+          if (target != null) queue.messages.removeAt(target);
           queue.messages.insert(index, message);
           rethrow;
         } finally {
@@ -184,8 +195,7 @@ extension PendingMessageSubmission on ChatController {
 
   bool _resumePendingMessages() {
     final conversation = _execution.conversation;
-    if (conversation == null || !conversation.isTask)
-      return false;
+    if (conversation == null || !conversation.isTask) return false;
     final queue = pendingMessageQueue;
     if (queue.messages.isEmpty) return false;
     if (conversation.runState == ChatRunState.failed ||
@@ -276,6 +286,8 @@ extension PendingMessageSubmission on ChatController {
             interactive: message.messageMetadata,
             text: message.text,
             quote: message.quote,
+            quickReplyToId: message.quickReplyToId,
+            quickReplyKey: message.quickReplyKey,
             images: message.images,
             files: message.files,
             createdAt: now.add(Duration(microseconds: i)),
@@ -312,6 +324,21 @@ extension PendingMessageSubmission on ChatController {
         }),
       );
       committed = true;
+      for (final message in sent) {
+        if (message.quickReplyToId case final sourceId?) {
+          _attachQuickReply(
+            conversation,
+            sourceId,
+            MessageQuickReply(
+              id: message.id,
+              senderId: message.senderId,
+              senderName: MessageSender.localUser.name,
+              key: message.quickReplyKey!,
+              createdAt: message.createdAt,
+            ),
+          );
+        }
+      }
       if (!deliveredToRun) conversation.steps.clear();
       delivery?.complete(input);
       queue.messages.removeWhere((message) => sentIds.contains(message.id));

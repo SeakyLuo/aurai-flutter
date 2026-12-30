@@ -34,27 +34,19 @@ extension MessageQuickReplies on ChatController {
         source.isReasoning) {
       throw StateError('这条消息不支持快捷回复');
     }
-    final sendAsMessage =
-        conversation.kind == ConversationKind.direct &&
-        source.role == AgentMessageRole.assistant;
-    if (sendAsMessage && shouldQueueTaskMessage) {
-      await _enqueuePrivateMessage(text, fromDraft: false);
-      QuickReplyRecents.record(key);
-      return false;
-    }
     final own = source.quickReplies
         .where(
           (reply) =>
               reply.senderId == MessageSender.localUser.id && reply.key == key,
         )
         .firstOrNull;
-    if (own != null && !sendAsMessage) {
+    if (own != null) {
       await _removeQuickReply(conversation, source.id, own.id);
       _notifyRun(conversation);
       return false;
     }
-    if (source.senderId == MessageSender.localUser.id &&
-        conversation.kind != ConversationKind.group) {
+    final direct = conversation.kind == ConversationKind.direct;
+    if (direct && source.senderId == MessageSender.localUser.id) {
       final message = _quickReplyMessage(source, key, text);
       _attachQuickReply(
         conversation,
@@ -81,16 +73,34 @@ extension MessageQuickReplies on ChatController {
       _notifyRun(conversation);
       return false;
     }
-    if (conversation.kind == ConversationKind.group) {
+    if (shouldQueueTaskMessage) {
+      final pending = pendingMessageQueue.messages
+          .where(
+            (item) =>
+                item.quickReplyToId == source.id && item.quickReplyKey == key,
+          )
+          .firstOrNull;
+      if (pending != null) {
+        await removePendingMessage(pending.id);
+      } else {
+        await _enqueuePendingMessage(
+          _quickReplyMessage(source, key, text),
+          fromDraft: false,
+        );
+        QuickReplyRecents.record(key);
+      }
+      return false;
+    }
+    if (!direct) {
       final members = await _store.groups.members(conversation.id);
       if (!members.any((member) => member.sender.id == source.senderId)) {
         throw StateError('该成员已不在群聊中');
       }
-    }
-    if (canSendToRunningGroup) {
-      await _appendRunningGroupQuickReply(source, key, text);
-      QuickReplyRecents.record(key);
-      return false;
+      if (canSendToRunningGroup) {
+        await _appendRunningGroupQuickReply(source, key, text);
+        QuickReplyRecents.record(key);
+        return false;
+      }
     }
     final queueReply = hasRunningTask && !canStartPrivateDuringGroup;
     final previousPending = conversation.pendingGoal;
@@ -98,15 +108,7 @@ extension MessageQuickReplies on ChatController {
 
     cancelSearchNavigation();
     _submitting = true;
-    final message = sendAsMessage
-        ? AgentMessage(
-            id: newMessageId(),
-            role: AgentMessageRole.user,
-            senderId: MessageSender.localUser.id,
-            text: text,
-            createdAt: DateTime.now(),
-          )
-        : _quickReplyMessage(source, key, text);
+    final message = _quickReplyMessage(source, key, text);
     final attached = MessageQuickReply(
       id: message.id,
       senderId: message.senderId,
@@ -115,12 +117,11 @@ extension MessageQuickReplies on ChatController {
       createdAt: message.createdAt,
     );
     try {
-      if (!sendAsMessage) _attachQuickReply(conversation, source.id, attached);
+      _attachQuickReply(conversation, source.id, attached);
       conversation.messages.add(message);
       conversation.messageCount++;
       conversation.pendingGoal = text;
-      if (queueReply && conversation.kind == ConversationKind.direct)
-        _execution.queuedUserMessageId = message.id;
+      if (queueReply && direct) _execution.queuedUserMessageId = message.id;
       if (!queueReply) {
         conversation.steps.clear();
         conversation.errorDetail = null;
@@ -130,13 +131,13 @@ extension MessageQuickReplies on ChatController {
       try {
         await _store.writer.save(conversation);
       } on Object {
-        if (!sendAsMessage)
-          _detachQuickReply(conversation, source.id, message.id);
+        _detachQuickReply(conversation, source.id, message.id);
         conversation.messages.removeWhere((item) => item.id == message.id);
         conversation.messageCount--;
         conversation.pendingGoal = previousPending;
-        if (_execution.queuedUserMessageId == message.id)
+        if (_execution.queuedUserMessageId == message.id) {
           _execution.queuedUserMessageId = previousQueued;
+        }
         rethrow;
       }
       QuickReplyRecents.record(key);
@@ -148,10 +149,10 @@ extension MessageQuickReplies on ChatController {
       }
       if (needsReplyConfiguration) return true;
       _submitting = false;
-      if (conversation.kind == ConversationKind.group) {
-        await _continueGroupQuickReply();
-      } else {
+      if (direct) {
         await continuePending();
+      } else {
+        await _continueGroupQuickReply();
       }
       return false;
     } finally {
